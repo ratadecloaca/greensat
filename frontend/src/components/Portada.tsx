@@ -28,60 +28,93 @@ const JAE: [number, number] = [-3.4075, 37.96903]
 const RIO: [number, number] = [-2.80058, 42.53794]
 const medio = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 
+// Guion con pausas: en cada tarjeta la cámara casi se detiene, y los viajes entre zonas
+// suben a vista de pájaro y vuelven a bajar. Muy repartido para que el scroll sea pausado.
 const GUION: [number, Cam][] = [
   [0.0, { c: ESP, z: 5.0, p: 0, b: 0 }],
-  [0.06, { c: ESP, z: 5.1, p: 0, b: 0 }],
-  [0.16, { c: ARA, z: 12.4, p: 38, b: -12 }],
-  [0.25, { c: ARA, z: 16.0, p: 58, b: -28 }],
-  [0.34, { c: ARA, z: 16.3, p: 66, b: -6 }],
-  [0.45, { c: ARA, z: 16.55, p: 70, b: 24 }],
-  [0.55, { c: ARA, z: 16.3, p: 62, b: 52 }],
-  [0.59, { c: medio(ARA, VAL), z: 7.0, p: 25, b: 30 }],
-  [0.64, { c: VAL, z: 17.0, p: 60, b: 40 }],
-  [0.69, { c: VAL, z: 17.25, p: 62, b: 58 }],
-  [0.72, { c: medio(VAL, JAE), z: 7.0, p: 25, b: 60 }],
-  [0.76, { c: JAE, z: 16.0, p: 58, b: 72 }],
-  [0.81, { c: JAE, z: 16.25, p: 62, b: 88 }],
-  [0.84, { c: medio(JAE, RIO), z: 6.6, p: 25, b: 95 }],
-  [0.88, { c: RIO, z: 17.1, p: 60, b: 100 }],
-  [0.925, { c: RIO, z: 17.3, p: 62, b: 115 }],
-  [0.97, { c: [-2.6, 40.2], z: 5.5, p: 0, b: 0 }],
+  [0.06, { c: ESP, z: 5.15, p: 0, b: 0 }],
+  [0.17, { c: ARA, z: 11.8, p: 30, b: -8 }],
+  [0.27, { c: ARA, z: 16.0, p: 58, b: -28 }],
+  [0.36, { c: ARA, z: 16.3, p: 66, b: -8 }],
+  [0.46, { c: ARA, z: 16.55, p: 70, b: 22 }],
+  [0.555, { c: ARA, z: 16.35, p: 64, b: 50 }],
+  [0.59, { c: ARA, z: 13.6, p: 45, b: 55 }],
+  [0.625, { c: medio(ARA, VAL), z: 7.3, p: 22, b: 42 }],
+  [0.665, { c: VAL, z: 15.9, p: 52, b: 38 }],
+  [0.7, { c: VAL, z: 17.0, p: 60, b: 50 }],
+  [0.725, { c: VAL, z: 16.7, p: 56, b: 58 }],
+  [0.755, { c: medio(VAL, JAE), z: 7.3, p: 22, b: 64 }],
+  [0.79, { c: JAE, z: 15.3, p: 52, b: 70 }],
+  [0.82, { c: JAE, z: 16.2, p: 62, b: 84 }],
+  [0.845, { c: JAE, z: 15.9, p: 58, b: 92 }],
+  [0.875, { c: medio(JAE, RIO), z: 6.9, p: 22, b: 98 }],
+  [0.905, { c: RIO, z: 16.0, p: 54, b: 104 }],
+  [0.935, { c: RIO, z: 17.2, p: 62, b: 116 }],
+  [0.955, { c: RIO, z: 16.6, p: 55, b: 120 }],
+  [0.985, { c: [-2.6, 40.2], z: 5.5, p: 0, b: 0 }],
   [1.0, { c: [-2.6, 40.2], z: 5.5, p: 0, b: 0 }],
 ]
-const suave = (x: number) => x * x * (3 - 2 * x)
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const tramo = (t: number, a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)))
 
-function camara(t: number, movil: boolean): Cam {
-  let i = 0
-  while (i < GUION.length - 2 && t > GUION[i + 1][0]) i++
-  const [ta, A] = GUION[i], [tb, B] = GUION[i + 1]
-  const k = suave(tramo(t, ta, tb))
-  return {
-    c: [lerp(A.c[0], B.c[0], k), lerp(A.c[1], B.c[1], k)],
-    z: lerp(A.z, B.z, k) - (movil ? 0.8 : 0),
-    p: lerp(A.p, B.p, k),
-    b: lerp(A.b, B.b, k),
+// Interpolación cúbica monótona (PCHIP): la velocidad de la cámara es continua entre
+// fotogramas clave (sin frenazos ni acelerones) y nunca se pasa de un valor clave.
+const TS = GUION.map(([t]) => t)
+function pchip(ys: number[]) {
+  const n = ys.length, h = TS.slice(1).map((t, i) => t - TS[i]), d = h.map((hi, i) => (ys[i + 1] - ys[i]) / hi)
+  const m = ys.map((_, i) => {
+    if (i === 0) return d[0]
+    if (i === n - 1) return d[n - 2]
+    if (d[i - 1] * d[i] <= 0) return 0
+    const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]
+    return (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+  })
+  return (t: number) => {
+    let i = 0
+    while (i < n - 2 && t > TS[i + 1]) i++
+    const k = Math.max(0, Math.min(1, (t - TS[i]) / h[i])), k2 = k * k, k3 = k2 * k
+    return (2 * k3 - 3 * k2 + 1) * ys[i] + (k3 - 2 * k2 + k) * h[i] * m[i] + (-2 * k3 + 3 * k2) * ys[i + 1] + (k3 - k2) * h[i] * m[i + 1]
   }
 }
+const CURVAS = {
+  lon: pchip(GUION.map(([, c]) => c.c[0])), lat: pchip(GUION.map(([, c]) => c.c[1])),
+  z: pchip(GUION.map(([, c]) => c.z)), p: pchip(GUION.map(([, c]) => c.p)), b: pchip(GUION.map(([, c]) => c.b)),
+}
+function camara(t: number, movil: boolean): Cam {
+  return { c: [CURVAS.lon(t), CURVAS.lat(t)], z: CURVAS.z(t) - (movil ? 0.8 : 0), p: Math.max(0, CURVAS.p(t)), b: CURVAS.b(t) }
+}
+
+// Capítulos para la guía de progreso
+const CAPITULOS: [string, number, number][] = [
+  ['Desde el espacio', 0, 0.27], ['Cómo funciona', 0.27, 0.575], ['Agrofriends', 0.575, 0.97], ['Empieza', 0.97, 1],
+]
 
 /** Hueco que dejan las tarjetas: la parcela se desplaza al lado libre de la pantalla. */
 function margen(t: number, movil: boolean) {
-  const pasos = Math.min(tramo(t, 0.25, 0.29), 1 - tramo(t, 0.555, 0.59))
-  const zonas = Math.min(tramo(t, 0.6, 0.63), 1 - tramo(t, 0.925, 0.96))
-  const final = tramo(t, 0.935, 0.97) * window.innerHeight * 0.42
+  const suav = (x: number) => x * x * (3 - 2 * x)
+  const pasos = suav(Math.min(tramo(t, 0.24, 0.29), 1 - tramo(t, 0.555, 0.6)))
+  const zonas = suav(Math.min(tramo(t, 0.625, 0.665), 1 - tramo(t, 0.95, 0.98)))
+  const final = suav(tramo(t, 0.96, 0.985)) * window.innerHeight * 0.42
   if (movil) return { top: final, bottom: Math.max(pasos, zonas) * window.innerHeight * 0.42, left: 0, right: 0 }
   const w = Math.min(470, window.innerWidth * 0.36)
   return { top: final, bottom: 0, left: pasos * w, right: zonas * w }
 }
 
 /** Opacidad de un texto que aparece entre a y b (con fundidos cortos en los bordes). */
-const visible = (t: number, a: number, b: number, f = 0.015) =>
-  Math.min(tramo(t, a - f, a), 1 - tramo(t, b - f, b))
+const visible = (t: number, a: number, b: number, f = 0.022) => {
+  const v = Math.min(tramo(t, a - f, a), 1 - tramo(t, b - f, b))
+  return v * v * (3 - 2 * v)
+}
+/** Estilo de una tarjeta que entra subiendo suavemente y sale hacia arriba. */
+const entrada = (t: number, a: number, b: number, base = '') => {
+  const o = visible(t, a, b)
+  const dy = t < (a + b) / 2 ? (1 - o) * 26 : -(1 - o) * 26
+  return { opacity: o, transform: `${base} translateY(${dy.toFixed(1)}px)`, visibility: o < 0.01 ? 'hidden' as const : 'visible' as const }
+}
 
 // Progreso del escaneo de cada zona (0 → 1.35) según el scroll
 const ESCANEO: Record<string, [number, number]> = {
-  aranjuez: [0.36, 0.46], valencia: [0.6, 0.655], jaen: [0.725, 0.775], rioja: [0.845, 0.895],
+  aranjuez: [0.37, 0.455], valencia: [0.655, 0.695], jaen: [0.78, 0.815], rioja: [0.895, 0.93],
 }
 
 function altitud(z: number, lat: number) {
@@ -122,24 +155,38 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
     return () => m.remove()
   }, [])
 
-  // Scroll → t → cámara
+  // Scroll → t objetivo; la cámara lo persigue con inercia (amortiguación exponencial),
+  // así cada golpe de rueda se convierte en un movimiento continuo y suave.
   useEffect(() => {
-    let raf = 0
-    const leer = () => {
-      raf = 0
+    let raf = 0, actual = -1, previo = performance.now()
+    const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const objetivo = () => {
       const r = relato.current!
       const total = r.offsetHeight - window.innerHeight
-      const nt = Math.max(0, Math.min(1, -r.getBoundingClientRect().top / total))
-      setT(nt)
-      const c = camara(nt, movil)
-      mapa.current?.jumpTo({ center: c.c, zoom: c.z, pitch: c.p, bearing: c.b, padding: margen(nt, movil) })
+      return Math.max(0, Math.min(1, -r.getBoundingClientRect().top / total))
     }
-    const alScroll = () => { if (!raf) raf = requestAnimationFrame(leer) }
-    window.addEventListener('scroll', alScroll, { passive: true })
-    window.addEventListener('resize', alScroll)
-    leer()
-    return () => { window.removeEventListener('scroll', alScroll); window.removeEventListener('resize', alScroll); cancelAnimationFrame(raf) }
+    const paso = (ahora: number) => {
+      const meta = objetivo()
+      const dt = Math.min(64, ahora - previo)
+      previo = ahora
+      actual = actual < 0 || reducido ? meta : actual + (meta - actual) * (1 - Math.exp(-dt / 260))
+      if (Math.abs(meta - actual) < 0.00005) actual = meta
+      setT(actual)
+      const c = camara(actual, movil)
+      mapa.current?.jumpTo({ center: c.c, zoom: c.z, pitch: c.p, bearing: c.b, padding: margen(actual, movil) })
+      raf = actual !== meta ? requestAnimationFrame(paso) : 0
+    }
+    const despertar = () => { if (!raf) { previo = performance.now(); raf = requestAnimationFrame(paso) } }
+    window.addEventListener('scroll', despertar, { passive: true })
+    window.addEventListener('resize', despertar)
+    despertar()
+    return () => { window.removeEventListener('scroll', despertar); window.removeEventListener('resize', despertar); cancelAnimationFrame(raf) }
   }, [])
+
+  const irA = (x: number) => {
+    const r = relato.current!
+    window.scrollTo({ top: r.offsetTop + (r.offsetHeight - window.innerHeight) * x + 2, behavior: 'smooth' })
+  }
 
   // Marcadores de agricultores (vista final de España)
   useEffect(() => {
@@ -155,7 +202,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
     return () => marcadores.current.forEach((mk) => mk.remove())
   }, [datos])
   useEffect(() => {
-    const o = String(visible(t, 0.955, 1.2))
+    const o = String(visible(t, 0.975, 1.2))
     marcadores.current.forEach((mk) => mk.setOpacity(o, o))
   }, [t, datos])
 
@@ -166,7 +213,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
   useEffect(() => {
     if (!capa.current || !zonas.length) return
     const layers: any[] = []
-    const comparar = t > 0.475 && t < 0.57 // paso 3: frente a las vecinas
+    const comparar = t > 0.475 && t < 0.6 // paso 3: frente a las vecinas
     for (const { z, celdas: cs } of zonas) {
       const [a, b] = ESCANEO[z.id]
       const prog = tramo(t, a, b) * 1.35
@@ -209,12 +256,12 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
 
   const cam = camara(t, movil)
   const zonaDe = (id: string) => datos?.zonas.find((z) => z.id === id)
-  const tarjetas: [string, number, number][] = [['valencia', 0.62, 0.7], ['jaen', 0.745, 0.815], ['rioja', 0.865, 0.93]]
+  const tarjetas: [string, number, number][] = [['valencia', 0.672, 0.735], ['jaen', 0.795, 0.855], ['rioja', 0.91, 0.965]]
 
   return (
     <div className="portada">
       <div ref={caja} className="relato__mapa" />
-      <div className="relato__velo" style={{ opacity: Math.max(1 - tramo(t, 0.05, 0.13), 0.55 * tramo(t, 0.93, 0.98)) }} />
+      <div className="relato__velo" style={{ opacity: Math.max(1 - tramo(t, 0.05, 0.15), 0.55 * tramo(t, 0.955, 0.99)) }} />
 
       <nav className="nav">
         <Logo size={24} inverso />
@@ -222,6 +269,20 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
           <button className="boton boton--fantasma" onClick={onCuenta}>Entrar</button>
           <button className="boton boton--oro" onClick={onEntrar}>Abrir el visor</button>
         </div>
+      </nav>
+
+      {/* Guía de progreso: dónde estás en el relato y salto directo a cada capítulo */}
+      <nav className="guia" aria-label="Capítulos">
+        {CAPITULOS.map(([nombre, a, b]) => {
+          const k = tramo(t, a, b)
+          const activo = t >= a && (t < b || b === 1)
+          return (
+            <button key={nombre} className={`guia__cap ${activo ? 'guia__cap--activo' : ''}`} onClick={() => irA(a + 0.001)}>
+              <span className="guia__barra"><i style={{ ['--k' as string]: k }} /></span>
+              <span className="guia__nombre">{nombre}</span>
+            </button>
+          )
+        })}
       </nav>
 
       {/* HUD de coordenadas: refuerza la sensación de estar mirando desde el satélite */}
@@ -232,7 +293,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
 
       <div ref={relato} className="relato">
         {/* 1 · Del espacio a la parcela */}
-        <section className="capitulo capitulo--titulo" style={{ opacity: visible(t, -1, 0.085), pointerEvents: t < 0.08 ? 'auto' : 'none' }}>
+        <section className="capitulo capitulo--titulo" style={{ ...entrada(t, -1, 0.09), pointerEvents: t < 0.07 ? 'auto' : 'none' }}>
           <h1>El vigor de tu parcela,<br />visto desde el satélite.</h1>
           <p>Compara tu cultivo con el de tus vecinas y descubre cuánto le queda para llegar a su máximo.</p>
           <div className="acciones">
@@ -241,18 +302,18 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
           <span className="desliza">Desliza para descender</span>
         </section>
 
-        <section className="rotulo" style={{ opacity: visible(t, 0.14, 0.27) }}>
+        <section className="rotulo" style={entrada(t, 0.13, 0.275)}>
           <span className="rotulo__lugar">Vega de Aranjuez · Madrid</span>
           <span className="rotulo__ref">Recinto SIGPAC 28 · 13 · 11 · 14 · 2</span>
         </section>
 
         {/* 2 · Cómo funciona */}
         {[
-          [0.28, 0.36, 'Paso 1 de 3', 'Elige tu parcela', 'Tócala en el mapa o escribe su referencia SIGPAC, la misma de tu declaración de la PAC.'],
-          [0.36, 0.475, 'Paso 2 de 3', 'El satélite la escanea', 'Cada cuadrado de 10 × 10 m de Sentinel-2 se levanta como una columna: cuanto más alta y verde, más vigor.'],
-          [0.475, 0.565, 'Paso 3 de 3', 'Compárate con tu zona', 'Te decimos cómo vas frente a las parcelas con tu mismo cultivo y cuánto te queda para tu máximo.'],
+          [0.285, 0.365, 'Paso 1 de 3', 'Elige tu parcela', 'Tócala en el mapa o escribe su referencia SIGPAC, la misma de tu declaración de la PAC.'],
+          [0.375, 0.47, 'Paso 2 de 3', 'El satélite la escanea', 'Cada cuadrado de 10 × 10 m de Sentinel-2 se levanta como una columna: cuanto más alta y verde, más vigor.'],
+          [0.48, 0.57, 'Paso 3 de 3', 'Compárate con tu zona', 'Te decimos cómo vas frente a las parcelas con tu mismo cultivo y cuánto te queda para tu máximo.'],
         ].map(([a, b, eti, tit, txt]) => (
-          <section key={tit as string} className="tarjeta tarjeta--izq" style={{ opacity: visible(t, a as number, b as number) }}>
+          <section key={tit as string} className="tarjeta tarjeta--izq" style={entrada(t, a as number, b as number, movil ? '' : 'translateY(-50%)')}>
             <span className="tarjeta__eti">{eti}</span>
             <h2>{tit}</h2>
             <p>{txt}</p>
@@ -267,7 +328,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
         ))}
 
         {/* 3 · Agrofriends */}
-        <section className="tarjeta tarjeta--centro" style={{ opacity: visible(t, 0.565, 0.61) }}>
+        <section className="tarjeta tarjeta--centro" style={entrada(t, 0.59, 0.645, movil ? '' : 'translate(-50%, -50%)')}>
           <span className="tarjeta__eti">Agrofriends</span>
           <h2>Agricultores como tú, en toda España</h2>
           <p>Mira qué cultivan, cómo van sus campos y síguelos. Tu ubicación siempre aparece aproximada.</p>
@@ -276,7 +337,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
           const z = zonaDe(id)
           if (!z) return null
           return (
-            <section key={id} className="tarjeta tarjeta--der perfil" style={{ opacity: visible(t, a, b) }}>
+            <section key={id} className="tarjeta tarjeta--der perfil" style={entrada(t, a, b, movil ? '' : 'translateY(-50%)')}>
               <div className="perfil__cab">
                 <span className="avatar">{z.agricultor.iniciales}</span>
                 <div><b>{z.agricultor.nombre}</b><span>{z.zona}</span></div>
@@ -293,7 +354,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
         })}
 
         {/* Final */}
-        <section className="capitulo capitulo--final" style={{ opacity: visible(t, 0.95, 1.2), pointerEvents: t > 0.94 ? 'auto' : 'none' }}>
+        <section className="capitulo capitulo--final" style={{ ...entrada(t, 0.975, 1.2), pointerEvents: t > 0.97 ? 'auto' : 'none' }}>
           <h2>Empieza por tu parcela.</h2>
           <p>Gratis, con datos oficiales del SIGPAC y del satélite Sentinel-2.</p>
           <div className="acciones">

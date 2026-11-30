@@ -73,13 +73,13 @@ a { color: inherit; }
 .relato__mapa { position: fixed; inset: 0; z-index: 0; }
 .relato__velo { position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse at 50% 45%, rgba(27, 42, 47, 0.25) 0%, rgba(27, 42, 47, 0.78) 75%); }
-.relato { position: relative; z-index: 2; height: 1100vh; }
+.relato { position: relative; z-index: 2; height: 2600vh; }
 .nav { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px max(4vw, 18px);
   background: linear-gradient(180deg, rgba(27, 42, 47, 0.55), rgba(27, 42, 47, 0)); }
 .nav__enlaces { display: flex; align-items: center; gap: 10px; }
 .hud { position: fixed; z-index: 3; left: max(4vw, 18px); bottom: 22px; display: grid; gap: 2px; font-size: 12px; font-weight: 600; color: rgba(247, 242, 231, 0.85); font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); pointer-events: none; }
 
-.capitulo, .rotulo, .tarjeta { position: fixed; z-index: 4; transition: opacity 0.12s linear; }
+.capitulo, .rotulo, .tarjeta { position: fixed; z-index: 4; will-change: opacity, transform; }
 .capitulo { inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 0 22px; color: var(--arena-clara); }
 .capitulo h1 { font-size: clamp(36px, 6vw, 76px); line-height: 1.02; text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35); }
 .capitulo h2 { font-size: clamp(32px, 4.6vw, 58px); line-height: 1.04; }
@@ -94,10 +94,10 @@ a { color: inherit; }
 .rotulo__lugar { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .rotulo__ref { font-size: 13px; font-weight: 600; color: var(--oro); }
 
-.tarjeta { top: 50%; transform: translateY(-50%); width: min(420px, calc(100vw - 36px)); padding: 26px 28px; background: var(--arena); border: 1px solid var(--arena-borde); border-radius: 20px; box-shadow: var(--sombra); pointer-events: none; }
+.tarjeta { top: 50%; width: min(420px, calc(100vw - 36px)); padding: 26px 28px; background: var(--arena); border: 1px solid var(--arena-borde); border-radius: 20px; box-shadow: var(--sombra); pointer-events: none; }
 .tarjeta--izq { left: max(4vw, 18px); }
 .tarjeta--der { right: max(4vw, 18px); }
-.tarjeta--centro { left: 50%; transform: translate(-50%, -50%); text-align: center; width: min(520px, calc(100vw - 36px)); }
+.tarjeta--centro { left: 50%; text-align: center; width: min(520px, calc(100vw - 36px)); }
 .tarjeta__eti { font-size: 12.5px; font-weight: 800; color: var(--esmeralda); }
 .tarjeta h2 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.08; margin: 6px 0 10px; color: var(--pizarra); }
 .tarjeta p { margin: 0; font-size: 16px; color: var(--pizarra-2); }
@@ -124,6 +124,14 @@ a { color: inherit; }
 .pie { position: relative; z-index: 5; display: flex; align-items: center; gap: 18px; padding: 30px max(4vw, 18px); background: var(--arena); border-top: 1px solid var(--arena-borde); }
 .pie p { margin: 0; font-size: 13px; color: var(--tenue); }
 .pie b { color: var(--pizarra); }
+
+/* guía de capítulos: barra de progreso bajo la cabecera */
+.guia { position: fixed; z-index: 6; top: 78px; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 36px)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.guia__cap { display: grid; gap: 7px; border: 0; background: none; padding: 0 0 4px; color: rgba(247, 242, 231, 0.5); font-size: 12px; font-weight: 700; text-align: left; transition: color 0.3s; }
+.guia__cap:hover, .guia__cap--activo { color: var(--arena-clara); }
+.guia__barra { position: relative; height: 3px; border-radius: 2px; background: rgba(247, 242, 231, 0.22); overflow: hidden; }
+.guia__barra i { position: absolute; inset: 0; background: var(--oro); transform-origin: left; transform: scaleX(var(--k, 0)); }
+.guia__nombre { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------------------------------------------------------------- visor */
 .visor { position: fixed; inset: 0; overflow: hidden; }
@@ -234,9 +242,11 @@ a { color: inherit; }
 @media (max-width: 860px) {
   .nav { padding: 14px 16px; }
   .nav .boton--fantasma { display: none; }
-  .tarjeta { top: auto; bottom: 64px; transform: none; padding: 20px; }
+  .tarjeta { top: auto; bottom: 64px; padding: 20px; }
+  .guia { top: 66px; }
+  .guia__nombre { display: none; }
   .tarjeta--izq, .tarjeta--der { left: 18px; right: 18px; width: auto; }
-  .tarjeta--centro { left: 18px; right: 18px; transform: none; width: auto; }
+  .tarjeta--centro { left: 18px; right: 18px; width: auto; }
   .tarjeta h2 { font-size: 24px; }
   .tarjeta p { font-size: 15px; }
   .rotulo { bottom: 64px; }
