@@ -1,0 +1,88 @@
+# GreenSat
+
+**El vigor de tu parcela, visto desde el satélite.**
+
+GreenSat es una web para agricultores que muestra cómo de verde (índice NDVI) está una parcela
+agrícola comparada con las parcelas vecinas que tienen el mismo cultivo, y qué porcentaje le queda
+para llegar a su máximo nivel de vegetación. Incluye una capa social, *Agrofriends*, para encontrar
+agricultores cercanos y seguir sus novedades.
+
+Trabajo académico · Ingeniería GIS · Universidad Politécnica de Madrid.
+
+## Qué hace
+
+- **Elige tu parcela** haciendo clic en el mapa o con su referencia SIGPAC
+  (provincia · municipio · polígono · parcela · recinto).
+- **Escaneo 3D**: cada píxel de 10 × 10 m de Sentinel-2 se convierte en una columna. El usuario
+  elige qué representan el color y la altura: NDVI, diferencia con las vecinas, % del máximo o humedad (NDMI).
+- **Dos porcentajes**: frente al máximo histórico de la propia parcela (desde 2017) y frente a las
+  mejores vecinas actuales (percentil 95) con el **mismo cultivo declarado** en un radio de 3 km.
+- **Evolución de la campaña**: tu parcela frente a la mediana de tus vecinas y a tus años anteriores.
+- **Avisos y recomendaciones** con reglas agronómicas fijas y explicables.
+- **Tiempo y humedad**: lluvia de los últimos 30 días, previsión a 7 días y NDMI.
+
+## Estructura
+
+```
+backend/    API en Python (FastAPI) + Google Earth Engine + SIGPAC
+  greensat/
+    sigpac.py           cliente de la OGC API del FEGA (recintos y cultivo declarado)
+    gee.py              índices Sentinel-2 en Earth Engine (único módulo que usa GEE)
+    metrics.py          cálculos puros: percentiles, % del máximo, fase, tendencia
+    recommendations.py  reglas de avisos y recomendaciones
+    weather.py          lluvia y temperatura (Open-Meteo)
+    analysis.py         orquesta el análisis completo
+    demo.py             datos de demostración (simulados) sobre un recinto real
+    api.py              endpoints REST
+  tests/                pytest (sin conexión: SIGPAC simulado con respx)
+frontend/   web (React + MapLibre + deck.gl)
+docs/       requisitos, arquitectura, metodología y fuentes
+```
+
+## Puesta en marcha
+
+### Web en modo demostración (sin backend)
+
+```bash
+cd frontend
+npm install
+npm run demo         # genera public/demo/analisis.json (necesita Python con shapely, httpx y pydantic-settings)
+npm run dev          # http://localhost:5173
+```
+
+Sin `VITE_API_URL`, la web usa `public/demo/analisis.json`: geometría **real** de un recinto de
+Aranjuez y valores **simulados** (siempre señalados en pantalla).
+
+### Backend con datos reales
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env              # y rellena GREENSAT_GEE_PROJECT
+earthengine authenticate          # una vez, con la cuenta UPM que tiene el proyecto GEE
+uvicorn greensat.api:app --reload # http://localhost:8000/docs
+pytest                            # tests
+```
+
+Después, en `frontend/.env.local`:
+
+```
+VITE_API_URL=http://localhost:8000
+```
+
+> **Nunca subas claves al repositorio.** La clave JSON de la cuenta de servicio de Earth Engine
+> va fuera del repo y se indica con `GREENSAT_GEE_SERVICE_ACCOUNT_KEY`. `.gitignore` ya excluye
+> `*.json` de claves y `.env`.
+
+## Fuentes de datos y licencias
+
+| Dato | Fuente | Licencia |
+|---|---|---|
+| Recintos y cultivo declarado | FEGA – SIGPAC (OGC API) | CC BY 4.0 · "© FEGA O.A." |
+| Imágenes | Copernicus Sentinel-2 L2A vía Google Earth Engine | Datos Copernicus libres |
+| Máscara de nubes | Google Cloud Score+ | Catálogo de Earth Engine |
+| Ortofoto de fondo | PNOA – IGN | CC BY 4.0 · "PNOA cedido por © IGN" |
+| Meteorología | Open-Meteo | Uso no comercial |
+
+Más detalle en [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md).

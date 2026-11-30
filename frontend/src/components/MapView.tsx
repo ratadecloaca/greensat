@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useRef } from 'react'
+import maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { MapboxOverlay } from '@deck.gl/mapbox'
+import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
+import type { Analisis, Parcela, Pixel, Variable } from '../lib/types'
+import { VARIABLES, color } from '../lib/colors'
+
+// Ortofoto PNOA (IGN). Licencia CC BY 4.0: "PNOA cedido por © Instituto Geográfico Nacional".
+const PNOA =
+  'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&VERSION=1.0.0&Layer=OI.OrthoimageCoverage' +
+  '&Style=default&Format=image/jpeg&TileMatrixSet=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}'
+
+const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
+const LADO = 10 // píxel Sentinel-2
+
+interface Props {
+  analisis: Analisis | null
+  parcela: Parcela | null
+  colorVar: Variable
+  alturaVar: Variable
+  progreso: number // 0 → 1.35: animación de escaneo
+  vista3d: boolean
+  cinematica?: boolean // giro lento de cámara (portada)
+  interactivo?: boolean
+  inicio?: { centro: [number, number]; zoom: number }
+  // Hueco que dejan los paneles: la parcela se centra en la parte visible del mapa
+  margen?: () => { top: number; bottom: number; left: number; right: number }
+  onClick?: (lon: number, lat: number) => void
+}
+
+interface Celda { pol: number[][]; orden: number; px: Pixel }
+
+function celdas(px: Pixel[]): Celda[] {
+  if (!px.length) return []
+  const lat0 = px[0].lat
+  const dx = (LADO / (111320 * Math.cos((lat0 * Math.PI) / 180))) * 0.42 // medio lado con hueco entre columnas
+  const dy = (LADO / 111320) * 0.42
+  const proy = px.map((p) => p.lon * Math.cos((lat0 * Math.PI) / 180) + p.lat)
+  const min = Math.min(...proy), max = Math.max(...proy)
+  return px.map((p, i) => ({
+    px: p,
+    orden: (proy[i] - min) / (max - min || 1),
+    pol: [[p.lon - dx, p.lat - dy], [p.lon + dx, p.lat - dy], [p.lon + dx, p.lat + dy], [p.lon - dx, p.lat + dy]],
+  }))
+}
+
+const anillo = (p: Parcela | null): number[][] =>
+  !p ? [] : p.geometry.type === 'Polygon' ? p.geometry.coordinates[0] : p.geometry.coordinates[0][0]
+
+export default function MapView(props: Props) {
+  const { analisis, parcela, colorVar, alturaVar, progreso, vista3d, cinematica, interactivo = true, inicio } = props
+  const caja = useRef<HTMLDivElement>(null)
+  const mapa = useRef<maplibregl.Map | null>(null)
+  const capa = useRef<MapboxOverlay | null>(null)
+  const clickRef = useRef(props.onClick)
+  clickRef.current = props.onClick
+
+  // ------------------------------------------------------------- creación del mapa
+  useEffect(() => {
+    const m = new maplibregl.Map({
+      container: caja.current!,
+      style: {
+        version: 8,
+        sources: {
+          pnoa: { type: 'raster', tiles: [PNOA], tileSize: 256, maxzoom: 19,
+            attribution: 'PNOA cedido por © <a href="https://www.ign.es">IGN</a> · Parcelas © FEGA · Sentinel-2 © Copernicus' },
+        },
+        layers: [
+          { id: 'fondo', type: 'background', paint: { 'background-color': '#b9b79f' } },
+          { id: 'pnoa', type: 'raster', source: 'pnoa', paint: { 'raster-saturation': -0.08, 'raster-contrast': 0.05 } },
+        ],
+      },
+      center: inicio?.centro ?? [-3.5568, 40.0462],
+      zoom: inicio?.zoom ?? 15.6,
+      pitch: 58,
+      bearing: -28,
+      maxPitch: 75,
+      interactive: interactivo,
+      attributionControl: { compact: true },
+    })
+    const ov = new MapboxOverlay({
+      interleaved: true,
+      layers: [],
+      getTooltip: ({ object }: any) =>
+        object?.px && {
+          html: `<b>${VARIABLES.ndvi.formato(object.px.ndvi)}</b> NDVI` +
+            (object.px.ndmi != null ? ` · humedad ${VARIABLES.ndmi.formato(object.px.ndmi)}` : '') +
+            '<br><span>Píxel de 10 × 10 m</span>',
+          className: 'tooltip-mapa',
+          style: {},
+        },
+    })
+    m.addControl(ov as unknown as maplibregl.IControl)
+    if (interactivo) m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+    if (props.margen) m.setPadding(props.margen())
+    m.on('click', (e) => clickRef.current?.(e.lngLat.lng, e.lngLat.lat))
+    mapa.current = m
+    capa.current = ov
+    return () => m.remove()
+  }, [])
+
+  // ------------------------------------------------------------- cámara
+  useEffect(() => {
+    const m = mapa.current
+    const c = analisis?.parcela.centroide
+    if (!m || !c || cinematica) return
+    m.flyTo({ center: c, zoom: window.innerWidth <= 860 ? 15.5 : 16.25, pitch: vista3d ? 60 : 0, bearing: vista3d ? -30 : 0, duration: 2200, essential: true,
+      padding: props.margen?.() })
+  }, [analisis?.parcela.referencia_texto])
+
+  useEffect(() => {
+    const m = mapa.current
+    if (!m || cinematica) return
+    m.easeTo({ pitch: vista3d ? 60 : 0, bearing: vista3d ? -30 : 0, duration: 900 })
+  }, [vista3d])
+
+  useEffect(() => {
+    if (!cinematica) return
+    let raf = 0
+    const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const giro = () => {
+      const m = mapa.current
+      if (m && !reducido) m.setBearing(m.getBearing() + 0.035)
+      raf = requestAnimationFrame(giro)
+    }
+    raf = requestAnimationFrame(giro)
+    return () => cancelAnimationFrame(raf)
+  }, [cinematica])
+
+  // ------------------------------------------------------------- capas deck.gl
+  const lista = useMemo(() => celdas(analisis?.pixeles ?? []), [analisis])
+  const borde = anillo(analisis?.parcela ?? parcela)
+
+  useEffect(() => {
+    if (!capa.current) return
+    const vC = VARIABLES[colorVar], vA = VARIABLES[alturaVar]
+    const a = analisis
+    const crecer = (orden: number) => {
+      const t = Math.max(0, Math.min(1, (progreso - orden) / 0.28))
+      return 1 - (1 - t) ** 3
+    }
+    const layers: any[] = []
+
+    if (borde.length) {
+      layers.push(
+        new SolidPolygonLayer({
+          id: 'parcela-relleno', data: [{ pol: borde }], getPolygon: (d: any) => d.pol,
+          getFillColor: [255, 255, 255, a ? 26 : 60],
+        }),
+        new PathLayer({
+          id: 'parcela-halo', data: [{ path: borde }], getPath: (d: any) => d.path,
+          getColor: [255, 255, 255, 90], getWidth: 9, widthUnits: 'pixels', jointRounded: true,
+        }),
+        new PathLayer({
+          id: 'parcela-borde', data: [{ path: borde }], getPath: (d: any) => d.path,
+          getColor: [255, 255, 255, 245], getWidth: 2.2, widthUnits: 'pixels', jointRounded: true,
+        }),
+      )
+    }
+
+    if (a && lista.length) {
+      layers.push(
+        new SolidPolygonLayer<Celda>({
+          id: 'columnas',
+          data: lista,
+          extruded: vista3d,
+          pickable: true,
+          getPolygon: (d) => d.pol as any,
+          getElevation: (d) => vA.altura(vA.valor(d.px, a)) * ALTURA_MAX * crecer(d.orden) + 0.6,
+          getFillColor: (d) => [...color(vC.rampa, vC.valor(d.px, a)), Math.round(240 * crecer(d.orden))] as any,
+          material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [255, 255, 240] },
+          updateTriggers: { getElevation: [progreso, alturaVar], getFillColor: [progreso, colorVar] },
+        }),
+      )
+      // Línea de escaneo que barre la parcela
+      if (progreso > 0 && progreso < 1.15) {
+        const lat0 = a.parcela.centroide?.[1] ?? 40
+        const k = Math.cos((lat0 * Math.PI) / 180)
+        const proy = lista.map((c) => c.px.lon * k + c.px.lat)
+        const min = Math.min(...proy), max = Math.max(...proy)
+        const s = min + (max - min) * Math.min(1, progreso)
+        const largo = 0.006
+        // recta lon*k + lat = s  →  dirección perpendicular a (k, 1)
+        const c0 = a.parcela.centroide!
+        const t0 = (s - (c0[0] * k + c0[1])) / (k * k + 1)
+        const p = [c0[0] + t0 * k, c0[1] + t0]
+        const dir = [1 / Math.hypot(1, k), -k / Math.hypot(1, k)]
+        const linea = [[p[0] - dir[0] * largo, p[1] - dir[1] * largo, 3], [p[0] + dir[0] * largo, p[1] + dir[1] * largo, 3]]
+        layers.push(
+          new PathLayer({ id: 'scan-halo', data: [{ path: linea }], getPath: (d: any) => d.path,
+            getColor: [190, 255, 170, 70], getWidth: 26, widthUnits: 'pixels', capRounded: true }),
+          new PathLayer({ id: 'scan', data: [{ path: linea }], getPath: (d: any) => d.path,
+            getColor: [245, 255, 235, 250], getWidth: 2.5, widthUnits: 'pixels', capRounded: true }),
+        )
+      }
+    }
+    capa.current.setProps({ layers })
+  }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d])
+
+  return <div ref={caja} className="mapa" />
+}

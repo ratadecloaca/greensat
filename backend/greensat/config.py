@@ -1,0 +1,38 @@
+"""Configuración de GreenSat leída de variables de entorno (o de un fichero .env)."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="GREENSAT_", extra="ignore")
+
+    # --- Google Earth Engine ---
+    gee_project: str = "greensat"
+    # Ruta a la clave JSON de la cuenta de servicio. NUNCA se sube al repositorio.
+    # Si se deja vacía se usan las credenciales de `earthengine authenticate`.
+    gee_service_account_key: str = ""
+
+    # --- SIGPAC (FEGA, OGC API Features, licencia CC BY 4.0) ---
+    sigpac_ogcapi_url: str = "https://sigpac-hubcloud.es/ogcapi"
+    sigpac_timeout_s: float = 20.0
+
+    # --- Meteorología (Open-Meteo, uso no comercial) ---
+    open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
+
+    # --- Parámetros del análisis ---
+    soil_ndvi: float = 0.12          # NDVI de referencia de suelo desnudo
+    neighbor_radius_km: float = 3.0  # radio por defecto para buscar vecinas
+    max_neighbors: int = 60          # máximo de vecinas analizadas (coste en GEE)
+    inner_buffer_m: float = -10.0    # buffer interior para evitar píxeles de borde
+    cloud_score_threshold: float = 0.60  # Cloud Score+ (cs_cdf); más alto = más estricto
+    history_start: str = "2017-04-01"    # inicio del histórico Sentinel-2 L2A
+
+    # --- Web ---
+    cors_origins: str = "http://localhost:5173"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
