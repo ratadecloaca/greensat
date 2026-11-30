@@ -86,9 +86,9 @@ export default function FichaParcela({ a, onCerrar }: { a: Analisis; onCerrar: (
       </div>
 
       <div className="ficha__anillos">
-        <Anillo valor={a.pct_max_propio} titulo="De tu máximo" tono="var(--hoja)"
+        <Anillo valor={a.pct_max_propio} titulo="De tu máximo" tono="var(--esmeralda)"
           detalle={a.maximo_propio ? `Tu techo histórico: ${numero(a.maximo_propio)}` : 'Sin histórico suficiente'} />
-        <Anillo valor={v.pct_mejores ?? null} titulo="De las mejores vecinas" tono="var(--trigo)"
+        <Anillo valor={v.pct_mejores ?? null} titulo="De las mejores vecinas" tono="var(--oro)"
           detalle={v.p95 ? `Top 5 % de la zona: ${numero(v.p95)}` : 'Sin vecinas comparables'} />
       </div>
 

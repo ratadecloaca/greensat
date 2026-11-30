@@ -51,3 +51,12 @@ Referencia visual: AgroScan 3D (vídeo aportado por el equipo).
 4. Vídeo demo
 5. Presentación para la defensa
 6. Vídeo promocional en vertical (reel) y horizontal (16:9), con clips del equipo
+
+## Identidad visual (segunda entrevista, 01/12/2026)
+
+- **Logo**: oliva con rabito y brillo rodeada por la órbita de un satélite (variante A1). Nombre "GreenSat" en Manrope.
+- **Paleta**: esmeralda azulado `#0F6B5C`, arena `#EFE7D6`, pizarra `#1B2A2F`, oro suave `#E3B23C`. Sin el verde hoja típico de agricultura.
+- **Tono**: formal y riguroso, pero cercano y amable.
+- **Portada**: mapa a pantalla completa, lo más videográfica posible, con la cámara pegada al scroll:
+  del espacio a la parcela → vuelo rasante explicando el funcionamiento → saltos entre zonas para Agrofriends.
+- **Visor**: paneles arena sólidos que se vuelven translúcidos con mucho zoom y recuperan el color al pasar el ratón o tocarlos.

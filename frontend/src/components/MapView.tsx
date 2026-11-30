@@ -5,13 +5,9 @@ import { MapboxOverlay } from '@deck.gl/mapbox'
 import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
 import type { Analisis, Parcela, Pixel, Variable } from '../lib/types'
 import { VARIABLES, color } from '../lib/colors'
+import { estiloBase } from '../lib/mapa'
 
-// Ortofoto PNOA (IGN). Licencia CC BY 4.0: "PNOA cedido por © Instituto Geográfico Nacional".
-const PNOA =
-  'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&VERSION=1.0.0&Layer=OI.OrthoimageCoverage' +
-  '&Style=default&Format=image/jpeg&TileMatrixSet=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}'
-
-const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
+export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
 const LADO = 10 // píxel Sentinel-2
 
 interface Props {
@@ -27,11 +23,12 @@ interface Props {
   // Hueco que dejan los paneles: la parcela se centra en la parte visible del mapa
   margen?: () => { top: number; bottom: number; left: number; right: number }
   onClick?: (lon: number, lat: number) => void
+  onZoom?: (zoom: number) => void
 }
 
-interface Celda { pol: number[][]; orden: number; px: Pixel }
+export interface Celda { pol: number[][]; orden: number; px: Pixel }
 
-function celdas(px: Pixel[]): Celda[] {
+export function celdas(px: Pixel[]): Celda[] {
   if (!px.length) return []
   const lat0 = px[0].lat
   const dx = (LADO / (111320 * Math.cos((lat0 * Math.PI) / 180))) * 0.42 // medio lado con hueco entre columnas
@@ -45,7 +42,7 @@ function celdas(px: Pixel[]): Celda[] {
   }))
 }
 
-const anillo = (p: Parcela | null): number[][] =>
+export const anillo = (p: Parcela | null): number[][] =>
   !p ? [] : p.geometry.type === 'Polygon' ? p.geometry.coordinates[0] : p.geometry.coordinates[0][0]
 
 export default function MapView(props: Props) {
@@ -55,22 +52,14 @@ export default function MapView(props: Props) {
   const capa = useRef<MapboxOverlay | null>(null)
   const clickRef = useRef(props.onClick)
   clickRef.current = props.onClick
+  const zoomRef = useRef(props.onZoom)
+  zoomRef.current = props.onZoom
 
   // ------------------------------------------------------------- creación del mapa
   useEffect(() => {
     const m = new maplibregl.Map({
       container: caja.current!,
-      style: {
-        version: 8,
-        sources: {
-          pnoa: { type: 'raster', tiles: [PNOA], tileSize: 256, maxzoom: 19,
-            attribution: 'PNOA cedido por © <a href="https://www.ign.es">IGN</a> · Parcelas © FEGA · Sentinel-2 © Copernicus' },
-        },
-        layers: [
-          { id: 'fondo', type: 'background', paint: { 'background-color': '#b9b79f' } },
-          { id: 'pnoa', type: 'raster', source: 'pnoa', paint: { 'raster-saturation': -0.08, 'raster-contrast': 0.05 } },
-        ],
-      },
+      style: estiloBase(),
       center: inicio?.centro ?? [-3.5568, 40.0462],
       zoom: inicio?.zoom ?? 15.6,
       pitch: 58,
@@ -88,13 +77,15 @@ export default function MapView(props: Props) {
             (object.px.ndmi != null ? ` · humedad ${VARIABLES.ndmi.formato(object.px.ndmi)}` : '') +
             '<br><span>Píxel de 10 × 10 m</span>',
           className: 'tooltip-mapa',
-          style: {},
+          style: { background: '#fbf8f1', color: '#1B2A2F', borderRadius: '10px', padding: '8px 10px', boxShadow: '0 6px 20px rgba(27,42,47,.18)' },
         },
     })
     m.addControl(ov as unknown as maplibregl.IControl)
     if (interactivo) m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
     if (props.margen) m.setPadding(props.margen())
+    m.on('load', () => m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'))
     m.on('click', (e) => clickRef.current?.(e.lngLat.lng, e.lngLat.lat))
+    m.on('zoom', () => zoomRef.current?.(m.getZoom()))
     mapa.current = m
     capa.current = ov
     return () => m.remove()

@@ -1,43 +1,53 @@
 import { useId } from 'react'
 
-/** "e" con forma de hoja: el nervio central es la barra de la e y el corte inferior su apertura. */
-export function HojaE({ tono = 'oscuro', giro = 0, size = '0.8em' }: { tono?: 'oscuro' | 'claro'; giro?: number; size?: string }) {
+/**
+ * Símbolo de GreenSat: una oliva (con rabito y brillo) rodeada por la órbita de un satélite.
+ * Los huecos entre la órbita y la oliva se recortan con una máscara, así el símbolo
+ * funciona sobre cualquier fondo (arena, pizarra o la foto del satélite).
+ */
+const OLIVA = 'M32 13.5 C40.5 13.5 44.5 23 44.5 33.5 C44.5 44.5 39 52.5 32 52.5 C25 52.5 19.5 44.5 19.5 33.5 C19.5 23 23.5 13.5 32 13.5 Z'
+
+export function Simbolo({ size = 32, inverso = false }: { size?: number | string; inverso?: boolean }) {
   const id = useId().replace(/:/g, '')
-  const [a, b] = tono === 'oscuro' ? ['#3f9a52', '#1d5e33'] : ['#a6cf63', '#4f9a45']
+  const oliva = inverso ? '#3FB59C' : '#0F6B5C'
+  const orbita = '#E3B23C'
   return (
-    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true"
-      style={{ transform: `rotate(${giro}deg)`, overflow: 'visible', display: 'inline-block' }}>
+    <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true" style={{ display: 'block', overflow: 'visible' }}>
       <defs>
-        <linearGradient id={`g${id}`} x1="0.15" y1="0.9" x2="0.9" y2="0.1">
-          <stop offset="0" stopColor={b} />
-          <stop offset="1" stopColor={a} />
-        </linearGradient>
-        <mask id={`m${id}`}>
-          <rect width="100" height="100" fill="#fff" />
-          {/* barra de la e = nervio central */}
-          <path d="M24 53 Q55 47 98 47" stroke="#000" strokeWidth="8.5" strokeLinecap="round" fill="none" />
-          {/* apertura de la e */}
-          <path d="M58 57 L106 52 L106 86 Z" fill="#000" />
+        <mask id={`m${id}`} maskUnits="userSpaceOnUse" x="-10" y="-10" width="84" height="84">
+          <rect x="-10" y="-10" width="84" height="84" fill="#fff" />
+          <g transform="rotate(-22 32 34)">
+            <path d="M59 34 A27 9 0 0 1 5 34" fill="none" stroke="#000" strokeWidth="6" />
+            <circle cx="45.5" cy="41.8" r="4.8" fill="#000" />
+          </g>
         </mask>
       </defs>
-      <path mask={`url(#m${id})`} fill={`url(#g${id})`}
-        d="M88 10 C70 9 41 11 25 27 C9 43 10 71 26 84 C42 97 68 93 80 78 C88 68 90 60 90 52 C90 37 91 22 88 10 Z" />
-      {/* tallo */}
-      <path d="M25 84 Q18 91 10 95" stroke={b} strokeWidth="5" strokeLinecap="round" fill="none" />
+      {/* parte trasera de la órbita */}
+      <g transform="rotate(-22 32 34)">
+        <path d="M5 34 A27 9 0 0 1 59 34" fill="none" stroke={orbita} strokeWidth="2.4" strokeLinecap="round" />
+      </g>
+      {/* oliva */}
+      <g mask={`url(#m${id})`}>
+        <g transform="rotate(16 32 33) translate(32 33) scale(0.86) translate(-32 -33)">
+          <path d={OLIVA} fill={oliva} />
+          <path d="M25.5 25 C26.5 21 28.5 18.6 31 17.8" fill="none" stroke="#fff" strokeOpacity="0.78" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M32 14 C32.3 10.5 33.8 7.6 36.6 5.6" fill="none" stroke={oliva} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      </g>
+      {/* parte delantera de la órbita y satélite */}
+      <g transform="rotate(-22 32 34)">
+        <path d="M59 34 A27 9 0 0 1 5 34" fill="none" stroke={orbita} strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="45.5" cy="41.8" r="3.1" fill={orbita} />
+      </g>
     </svg>
   )
 }
 
-export function Logo({ size = 26, claro = false }: { size?: number; claro?: boolean }) {
+export function Logo({ size = 24, inverso = false }: { size?: number; inverso?: boolean }) {
   return (
-    <span className={`logo ${claro ? 'logo--claro' : ''}`} style={{ fontSize: size }} aria-label="GreenSat">
-      <span className="logo__green">Gr</span>
-      <span className="logo__hojas">
-        <HojaE tono="oscuro" giro={-6} />
-        <HojaE tono="claro" giro={8} />
-      </span>
-      <span className="logo__green">n</span>
-      <span className="logo__sat">Sat</span>
+    <span className={`logo ${inverso ? 'logo--inverso' : ''}`} style={{ fontSize: size }} aria-label="GreenSat">
+      <Simbolo size="1.45em" inverso={inverso} />
+      <span className="logo__texto">Green<b>Sat</b></span>
     </span>
   )
 }

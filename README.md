@@ -11,6 +11,8 @@ Trabajo académico · Ingeniería GIS · Universidad Politécnica de Madrid.
 
 ## Qué hace
 
+- **Portada cinematográfica**: la cámara desciende desde el espacio hasta una parcela real siguiendo el scroll,
+  explica el funcionamiento y recorre zonas de España (Valencia, Jaén, La Rioja) con agricultores ficticios.
 - **Elige tu parcela** haciendo clic en el mapa o con su referencia SIGPAC
   (provincia · municipio · polígono · parcela · recinto).
 - **Escaneo 3D**: cada píxel de 10 × 10 m de Sentinel-2 se convierte en una columna. El usuario
@@ -46,7 +48,7 @@ docs/       requisitos, arquitectura, metodología y fuentes
 ```bash
 cd frontend
 npm install
-npm run demo         # genera public/demo/analisis.json (necesita Python con shapely, httpx y pydantic-settings)
+npm run demo         # genera public/demo/*.json (necesita Python con shapely, httpx y pydantic-settings)
 npm run dev          # http://localhost:5173
 ```
 
@@ -83,6 +85,7 @@ VITE_API_URL=http://localhost:8000
 | Imágenes | Copernicus Sentinel-2 L2A vía Google Earth Engine | Datos Copernicus libres |
 | Máscara de nubes | Google Cloud Score+ | Catálogo de Earth Engine |
 | Ortofoto de fondo | PNOA – IGN | CC BY 4.0 · "PNOA cedido por © IGN" |
+| Mosaico de vistas lejanas | Sentinel-2 cloudless 2020 – EOX | CC BY-NC-SA 4.0 |
 | Meteorología | Open-Meteo | Uso no comercial |
 
 Más detalle en [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md).

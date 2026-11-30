@@ -19,5 +19,5 @@ credentials*.json
 # Sistema
 .DS_Store
 *.tsbuildinfo
-frontend/public/demo/analisis.json
+frontend/public/demo/
 package-lock.json

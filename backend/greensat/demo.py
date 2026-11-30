@@ -4,7 +4,7 @@ La geometría y la referencia son REALES (recinto SIGPAC de Aranjuez, Madrid, de
 de la OGC API del FEGA). Los valores de NDVI, vecinas y meteorología son SIMULADOS con un
 modelo fenológico sencillo, y la web los marca siempre como "Datos de demostración".
 
-Uso:  python -m greensat.demo > ../frontend/public/demo/analisis.json
+Uso:  python -m greensat.demo ../frontend/public/demo   (escribe analisis.json y portada.json)
 """
 
 from __future__ import annotations
@@ -126,5 +126,92 @@ def generar(semilla: int = 7) -> dict:
     return r
 
 
+def _escribir(carpeta: str) -> None:
+    from pathlib import Path
+
+    d = Path(carpeta)
+    d.mkdir(parents=True, exist_ok=True)
+    for nombre, datos in (("analisis.json", generar()), ("portada.json", generar_portada())):
+        (d / nombre).write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------------- portada
+# Zonas del recorrido de la portada. Geometrías REALES del SIGPAC; NDVI y agricultores FICTICIOS.
+
+def _rejilla(geom: dict) -> list[tuple[float, float, int, int]]:
+    """Centros de los píxeles de 10 m dentro de la parcela, con su fila y columna."""
+    g = shape(geom)
+    minx, miny, maxx, maxy = g.bounds
+    lat0 = (miny + maxy) / 2
+    dx = 10 / (111_320 * math.cos(math.radians(lat0)))
+    dy = 10 / 111_320
+    out, j, y = [], 0, miny + dy / 2
+    while y < maxy:
+        i, x = 0, minx + dx / 2
+        while x < maxx:
+            if g.contains(Point(x, y)):
+                out.append((x, y, i, j))
+            x += dx
+            i += 1
+        y += dy
+        j += 1
+    return out
+
+
+def _pixeles_zona(geom: dict, base: float, patron: str, rng: random.Random) -> list[dict]:
+    pts = []
+    celdas = _rejilla(geom)
+    ci = sum(c[2] for c in celdas) / len(celdas)
+    cj = sum(c[3] for c in celdas) / len(celdas)
+    for x, y, i, j in celdas:
+        if patron == "hileras":      # viñedo: calles entre hileras
+            v = base + 0.06 * math.cos(i * math.pi) + 0.03 * math.sin(j / 3)
+        elif patron == "arboles":    # olivar: copas sobre suelo desnudo
+            v = base + 0.07 * math.cos(i * 1.7) * math.cos(j * 1.7) - 0.05 * math.exp(-(((i - ci) / 6) ** 2 + ((j - cj - 4) / 5) ** 2))
+        else:                        # cítricos: copa continua, un rodal más débil
+            v = base + 0.025 * math.sin(i / 2.5) - 0.14 * math.exp(-(((i - ci - 3) / 3) ** 2 + ((j - cj) / 3) ** 2))
+        v = max(0.12, min(0.92, v + rng.gauss(0, 0.02)))
+        pts.append({"lon": round(x, 7), "lat": round(y, 7), "ndvi": round(v, 3),
+                    "ndmi": round(v * 0.55 - 0.06, 3)})
+    return pts
+
+
+def generar_portada(semilla: int = 11) -> dict:
+    from .parcelas_demo import JAEN, RIOJA, VALENCIA
+
+    rng = random.Random(semilla)
+    aranjuez = generar()
+    zonas = [
+        {"id": "aranjuez", "zona": "Vega de Aranjuez (Madrid)", "cultivo": "Cultivo de verano en regadío",
+         "referencia": "28 · 13 · 11 · 14 · 2", "producto": 4, "sistema": "R",
+         "geometry": GEOMETRIA, "pixeles": aranjuez["pixeles"],
+         "agricultor": {"nombre": "Lucía Pérez", "iniciales": "LP",
+                        "texto": "Primer riego por aspersión de la campaña. Esta semana toca revisar la esquina norte."}},
+        {"id": "valencia", "zona": "La Ribera (Valencia)", "cultivo": "Cítricos",
+         "referencia": "46 · 85 · 78 · 210 · 1", "producto": 206, "sistema": "R",
+         "geometry": VALENCIA, "pixeles": _pixeles_zona(VALENCIA, 0.67, "copa", rng),
+         "agricultor": {"nombre": "Amparo Vidal", "iniciales": "AV",
+                        "texto": "Terminado el aclareo. ¿Alguien de la zona ha probado el goteo enterrado?"}},
+        {"id": "jaen", "zona": "La Loma (Jaén)", "cultivo": "Olivar",
+         "referencia": "23 · 92 · 48 · 504 · 1", "producto": 101, "sistema": "R",
+         "geometry": JAEN, "pixeles": _pixeles_zona(JAEN, 0.46, "arboles", rng),
+         "agricultor": {"nombre": "Manuel Ortega", "iniciales": "MO",
+                        "texto": "Floración muy buena este año. Compartiendo la evolución con la cooperativa."}},
+        {"id": "rioja", "zona": "Rioja Alta (La Rioja)", "cultivo": "Viñedo",
+         "referencia": "26 · 34 · 35 · 73 · 2", "producto": 102, "sistema": "S",
+         "geometry": RIOJA, "pixeles": _pixeles_zona(RIOJA, 0.50, "hileras", rng),
+         "agricultor": {"nombre": "Iñaki Sáenz", "iniciales": "IS",
+                        "texto": "Brotación algo retrasada en las cepas viejas; comparando con los vecinos."}},
+    ]
+    for z in zonas:
+        c = shape(z["geometry"]).centroid
+        z["centroide"] = [round(c.x, 6), round(c.y, 6)]
+        z["ndvi"] = round(sum(p["ndvi"] for p in z["pixeles"]) / len(z["pixeles"]), 3)
+    return {"fecha": FECHA_DEMO.isoformat(), "zonas": zonas,
+            "aviso": "Geometrías reales del SIGPAC (© FEGA, CC BY 4.0). NDVI y agricultores ficticios."}
+
+
 if __name__ == "__main__":
-    print(json.dumps(generar(), ensure_ascii=False, separators=(",", ":")))
+    import sys
+
+    _escribir(sys.argv[1] if len(sys.argv) > 1 else "../frontend/public/demo")

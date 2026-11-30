@@ -11,3 +11,14 @@ def test_demo_tiene_todo_lo_que_usa_la_web():
     assert {"fecha", "ndvi", "historico", "vecinas"} <= r["serie"][-1].keys()
     assert r["alertas"] or r["recomendaciones"]
     assert "exp_num" not in r["parcela"]["propiedades"]
+
+
+def test_portada_tiene_cuatro_zonas_reales():
+    from greensat.demo import generar_portada
+
+    p = generar_portada()
+    assert [z["id"] for z in p["zonas"]] == ["aranjuez", "valencia", "jaen", "rioja"]
+    for z in p["zonas"]:
+        assert len(z["pixeles"]) > 100
+        assert 0.2 < z["ndvi"] < 0.9
+        assert z["agricultor"]["nombre"]

@@ -8,6 +8,7 @@
 | **Google Earth Engine** | Procesado en la nube | Cuenta de uso no comercial / académico |
 | **Cloud Score+** (Google) | Máscara de nubes | Catálogo público de Earth Engine |
 | **PNOA** (IGN) | Ortofoto de fondo del mapa | CC BY 4.0 · "PNOA cedido por © Instituto Geográfico Nacional" |
+| **Sentinel-2 cloudless 2020** (EOX) | Fondo del mapa en las vistas lejanas de la portada | CC BY-NC-SA 4.0 (uso no comercial). "Sentinel-2 cloudless – s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)" |
 | **Open-Meteo** | Lluvia, temperatura, evapotranspiración | Gratuito para uso no comercial; citar la fuente |
 
 ## Privacidad
@@ -16,3 +17,9 @@
   (`sigpac.PUBLIC_FIELDS` lo garantiza y hay un test que lo comprueba).
 - En Agrofriends la ubicación de cada usuario se mostrará **aproximada** y solo con su consentimiento.
   En la demo todos los usuarios son ficticios.
+
+## Datos de demostración
+
+La portada y el modo demo usan **geometrías reales** de cuatro recintos del SIGPAC (Aranjuez, La Ribera
+de Valencia, La Loma de Jaén y Rioja Alta), comprobadas comparando su superficie con la declarada.
+Los **valores de NDVI y los agricultores son ficticios**, y la web lo indica siempre.
