@@ -84,6 +84,20 @@ function camara(t: number, movil: boolean): Cam {
   return { c: [CURVAS.lon(t), CURVAS.lat(t)], z: CURVAS.z(t) - (movil ? 0.8 : 0), p: Math.max(0, CURVAS.p(t)), b: CURVAS.b(t) }
 }
 
+// El primer capítulo (del espacio a la parcela) ocupa UNA sola pantalla de scroll;
+// el resto del relato se reparte por igual en el scroll restante.
+const FIN_DESCENSO = 0.27
+const PANTALLAS_DESCENSO = 1
+function scrollAT(px: number, total: number) {
+  const a = window.innerHeight * PANTALLAS_DESCENSO
+  const t = px <= a ? FIN_DESCENSO * (px / a) : FIN_DESCENSO + (1 - FIN_DESCENSO) * ((px - a) / (total - a))
+  return Math.max(0, Math.min(1, t))
+}
+function tAScroll(t: number, total: number) {
+  const a = window.innerHeight * PANTALLAS_DESCENSO
+  return t <= FIN_DESCENSO ? (t / FIN_DESCENSO) * a : a + ((t - FIN_DESCENSO) / (1 - FIN_DESCENSO)) * (total - a)
+}
+
 // Capítulos para la guía de progreso
 const CAPITULOS: [string, number, number][] = [
   ['Desde el espacio', 0, 0.27], ['Cómo funciona', 0.27, 0.575], ['Agrofriends', 0.575, 0.97], ['Empieza', 0.97, 1],
@@ -162,8 +176,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
     const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const objetivo = () => {
       const r = relato.current!
-      const total = r.offsetHeight - window.innerHeight
-      return Math.max(0, Math.min(1, -r.getBoundingClientRect().top / total))
+      return scrollAT(-r.getBoundingClientRect().top, r.offsetHeight - window.innerHeight)
     }
     const paso = (ahora: number) => {
       const meta = objetivo()
@@ -185,7 +198,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
 
   const irA = (x: number) => {
     const r = relato.current!
-    window.scrollTo({ top: r.offsetTop + (r.offsetHeight - window.innerHeight) * x + 2, behavior: 'smooth' })
+    window.scrollTo({ top: r.offsetTop + tAScroll(x, r.offsetHeight - window.innerHeight) + 2, behavior: 'smooth' })
   }
 
   // Marcadores de agricultores (vista final de España)

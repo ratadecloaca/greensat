@@ -73,7 +73,7 @@ a { color: inherit; }
 .relato__mapa { position: fixed; inset: 0; z-index: 0; }
 .relato__velo { position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse at 50% 45%, rgba(27, 42, 47, 0.25) 0%, rgba(27, 42, 47, 0.78) 75%); }
-.relato { position: relative; z-index: 2; height: 2600vh; }
+.relato { position: relative; z-index: 2; height: 2030vh; }
 .nav { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px max(4vw, 18px);
   background: linear-gradient(180deg, rgba(27, 42, 47, 0.55), rgba(27, 42, 47, 0)); }
 .nav__enlaces { display: flex; align-items: center; gap: 10px; }
