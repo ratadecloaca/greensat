@@ -59,7 +59,8 @@ def alertas(i: Indicadores) -> list[Aviso]:
     if i.ndmi is not None and i.ndmi < 0.0 and i.ndvi > 0.3 and i.fase in ("crecimiento", "maximo", "estable"):
         out.append(Aviso("A3", "media", "Posible estrés hídrico",
                          "El índice de humedad (NDMI) es bajo para una vegetación activa."))
-    if i.cv_intraparcela is not None and i.cv_intraparcela > 0.25 and i.ndvi > 0.25:
+    # Tras la cosecha o en barbecho las diferencias dentro de la parcela no indican un problema
+    if i.cv_intraparcela is not None and i.cv_intraparcela > 0.25 and i.ndvi > 0.25 and not senescencia_normal:
         out.append(Aviso("A4", "media", "Parcela muy heterogénea",
                          "Hay zonas con vigor muy distinto dentro de la misma parcela."))
     if i.dias_desde_imagen > 20:

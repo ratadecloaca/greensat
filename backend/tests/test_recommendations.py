@@ -34,3 +34,8 @@ def test_final_de_ciclo_solo_informa():
 
 def test_sin_incidencias():
     assert ids(recomendaciones(Indicadores(ndvi=0.7, ndmi=0.3, fase="maximo"))) == {"R6"}
+
+
+def test_heterogeneidad_no_alerta_tras_la_cosecha():
+    assert "A4" in ids(alertas(Indicadores(ndvi=0.5, cv_intraparcela=0.3, fase="estable")))
+    assert "A4" not in ids(alertas(Indicadores(ndvi=0.36, cv_intraparcela=0.28, fase="senescencia")))

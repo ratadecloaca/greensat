@@ -21,3 +21,6 @@ credentials*.json
 *.tsbuildinfo
 frontend/public/demo/
 package-lock.json
+
+# Caché de Earth Engine
+backend/.cache/

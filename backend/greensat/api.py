@@ -59,6 +59,17 @@ def analisis(pet: AnalisisPeticion):
         raise HTTPException(502, f"No se pudo completar el análisis: {e}") from e
 
 
+@app.post("/api/analisis/serie-vecinas")
+def analisis_serie_vecinas(pet: AnalisisPeticion):
+    """Línea de las vecinas en la gráfica. Va aparte porque es el cálculo más lento."""
+    from .analysis import serie_de_vecinas
+
+    try:
+        return {"vecinas": serie_de_vecinas(Parcela(pet.referencia, pet.geometry, pet.propiedades), pet.radio_km)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"No se pudo calcular la serie de las vecinas: {e}") from e
+
+
 @app.get("/api/demo")
 def demo():
     from .demo import generar

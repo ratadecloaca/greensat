@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     history_start: str = "2017-04-01"    # inicio del histórico Sentinel-2 L2A
 
     # --- Web ---
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://localhost:4173,https://ratadecloaca.github.io"
 
 
 @lru_cache

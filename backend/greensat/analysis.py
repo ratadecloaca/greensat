@@ -99,26 +99,63 @@ def _r(x: float | None, n: int = 3) -> float | None:
     return None if x is None else round(x, n)
 
 
-def analizar(parcela: Parcela, radio_km: float | None = None) -> dict[str, Any]:
-    """Análisis completo bajo demanda (llama a SIGPAC, Earth Engine y Open-Meteo)."""
+def _ref_cache(parcela: Parcela) -> tuple:
+    return (parcela.referencia_texto, parcela.geometry)
+
+
+def analizar(parcela: Parcela, radio_km: float | None = None, con_serie_vecinas: bool = False) -> dict[str, Any]:
+    """Análisis bajo demanda (SIGPAC + Earth Engine + Open-Meteo).
+
+    Las consultas a Earth Engine se lanzan EN PARALELO y se guardan en caché unas horas.
+    La serie de las vecinas (la más lenta) va aparte, en ``serie_de_vecinas``, para que la
+    web pueda mostrar el resultado principal sin esperarla.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
     from . import gee
+    from .cache import cacheado
     from .sigpac import SigpacClient
     from .weather import tiempo as obtener_tiempo
 
     s = get_settings()
     radio = radio_km or s.neighbor_radius_km
     gee.iniciar()
+    hoy = date.today()
+    ref = _ref_cache(parcela)
+    c = shape(parcela.geometry).centroid
 
     vecinas = SigpacClient().vecinas(parcela, radio, s.max_neighbors)
-    obs = gee.serie_parcela(parcela.geometry)
-    px = gee.pixeles(parcela.geometry)
-    ventana = px.get("ventana_dias", 20)
-    # La parcela va en la posición 0 para que use exactamente el mismo compuesto que sus vecinas.
-    actuales = gee.ndvi_vecinas([parcela.to_dict()] + [v.to_dict() for v in vecinas], ventana)
-    hoy = date.today()
-    serie_v = gee.serie_vecinas([v.to_dict() for v in vecinas], hoy - timedelta(days=365), hoy)
-    c = shape(parcela.geometry).centroid
+    zonas = [parcela.to_dict()] + [v.to_dict() for v in vecinas]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_obs = pool.submit(cacheado, "serie", (ref, str(hoy)), 24, lambda: gee.serie_parcela(parcela.geometry))
+        f_px = pool.submit(cacheado, "pixeles", (ref,), 12, lambda: gee.pixeles(parcela.geometry))
+        f_tiempo = pool.submit(obtener_tiempo, c.x, c.y)
+        px = f_px.result()
+        ventana = px.get("ventana_dias", 20)
+        # La parcela va en la posición 0 para que use exactamente el mismo compuesto que sus vecinas.
+        f_act = pool.submit(cacheado, "actuales", (ref, radio, ventana, len(zonas)), 12,
+                            lambda: gee.ndvi_vecinas(zonas, ventana))
+        f_sv = (pool.submit(serie_de_vecinas, parcela, radio) if con_serie_vecinas else None)
+        obs, actuales, tiempo = f_obs.result(), f_act.result(), f_tiempo.result()
+        serie_v = f_sv.result() if f_sv else []
 
     return componer(parcela, obs=obs, pixeles=px, ndvi_actual=actuales[0] if actuales else None,
                     ndvi_actual_vecinas=actuales[1:], serie_vecinas=serie_v,
-                    tiempo=obtener_tiempo(c.x, c.y), radio_km=radio, hoy=hoy)
+                    tiempo=tiempo, radio_km=radio, hoy=hoy)
+
+
+def serie_de_vecinas(parcela: Parcela, radio_km: float | None = None) -> list[float | None]:
+    """Mediana del NDVI de las vecinas en los periodos de 10 días de la campaña (para la gráfica)."""
+    from . import gee
+    from .cache import cacheado
+    from .sigpac import SigpacClient
+
+    s = get_settings()
+    radio = radio_km or s.neighbor_radius_km
+    gee.iniciar()
+    hoy = date.today()
+    # 15 vecinas bastan para una mediana estable y reducen mucho el tiempo de cálculo
+    vecinas = SigpacClient().vecinas(parcela, radio, 15)
+    return cacheado("serie_vecinas", (_ref_cache(parcela), radio, str(hoy)), 24,
+                    lambda: gee.serie_vecinas([v.to_dict() for v in vecinas], hoy - timedelta(days=365), hoy))

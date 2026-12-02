@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from statistics import median
 from typing import Any
 
 import ee
@@ -151,27 +152,36 @@ def ndvi_vecinas(vecinas: list[dict], dias: int) -> list[float | None]:
 
 
 def serie_vecinas(vecinas: list[dict], inicio: date, fin: date, paso: int = 10) -> list[float | None]:
-    """Mediana del NDVI de las vecinas en cada periodo de ``paso`` días (línea de la gráfica)."""
+    """Mediana del NDVI de las vecinas en cada periodo de ``paso`` días (línea de la gráfica).
+
+    Se calcula la media de cada vecina en CADA pasada (una sola consulta a Earth Engine) y la
+    agrupación por periodos se hace aquí en Python: mucho más rápido que componer una
+    imagen mediana por periodo en el servidor.
+    """
     if not vecinas:
         return []
     s = get_settings()
-    fc = ee.FeatureCollection([ee.Feature(_geom(v["geometry"]).buffer(s.inner_buffer_m, 1)) for v in vecinas])
-    col = coleccion(fc.geometry(), inicio.isoformat(), (fin + timedelta(days=1)).isoformat())
-    inicios = []
-    d = inicio
-    while d <= fin:
-        inicios.append(d.isoformat())
-        d += timedelta(days=paso)
+    fc = ee.FeatureCollection([
+        ee.Feature(_geom(v["geometry"]).buffer(s.inner_buffer_m, 1), {"i": i}) for i, v in enumerate(vecinas)])
+    col = coleccion(fc.geometry(), inicio.isoformat(), (fin + timedelta(days=1)).isoformat()).select("ndvi")
 
-    def por_periodo(f):
-        ini = ee.Date(f)
-        sub = col.filterDate(ini, ini.advance(paso, "day")).select("ndvi")
-        medias = sub.median().reduceRegions(fc, ee.Reducer.mean(), 10).filter(ee.Filter.notNull(["mean"]))
-        # En Earth Engine, un map que devuelve null ELIMINA el elemento de la lista;
-        # se usa -999 como "sin dato" para conservar la alineación con las fechas.
-        med = ee.Algorithms.If(medias.size().gt(0),
-                               medias.reduceColumns(ee.Reducer.median(), ["mean"]).get("median"), -999)
-        return ee.Algorithms.If(sub.size().gt(0), med, -999)
+    def por_imagen(img):
+        t = img.get("system:time_start")
+        return img.reduceRegions(fc, ee.Reducer.mean(), 10).map(lambda f: f.set("t", t))
 
-    valores = ee.List(inicios).map(por_periodo).getInfo()
-    return [None if v is None or v <= -998 else round(v, 3) for v in valores]
+    filas = (col.map(por_imagen).flatten().filter(ee.Filter.notNull(["mean"]))
+             .reduceColumns(ee.Reducer.toList(3), ["t", "i", "mean"]).get("list").getInfo())
+
+    # periodo → vecina → valores
+    n_periodos = (fin - inicio).days // paso + 1
+    grupos: list[dict[int, list[float]]] = [dict() for _ in range(n_periodos)]
+    for t, i, v in filas:
+        d = datetime.fromtimestamp(t / 1000, tz=timezone.utc).date()
+        k = (d - inicio).days // paso
+        if 0 <= k < n_periodos:
+            grupos[k].setdefault(int(i), []).append(v)
+    out: list[float | None] = []
+    for g in grupos:
+        por_vecina = [median(vs) for vs in g.values()]
+        out.append(round(median(por_vecina), 3) if len(por_vecina) >= 3 else None)
+    return out

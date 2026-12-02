@@ -80,8 +80,14 @@ def main():
         print("  Avisos:", [a["titulo"] for a in r["alertas"]])
         print("  Recomendaciones:", [a["titulo"] for a in r["recomendaciones"]])
 
-    paso("9. Análisis completo (lo que verá la web)", completo)
+    def serie_v():
+        from greensat.analysis import serie_de_vecinas
+        v = serie_de_vecinas(parcela)
+        print(f"  Periodos con dato: {sum(x is not None for x in v)} de {len(v)}")
 
+    paso("9. Análisis completo, 1.ª vez (lo que verá la web)", completo)
+    paso("10. Línea de las vecinas para la gráfica (va aparte)", serie_v)
+    paso("11. Análisis completo, 2.ª vez (desde la caché)", completo)
 
 if __name__ == "__main__":
     main()

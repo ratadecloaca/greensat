@@ -2,7 +2,21 @@ import type { Analisis, Parcela } from './types'
 
 // Sin VITE_API_URL la web funciona en MODO DEMOSTRACIÓN con datos simulados
 // (generados por backend/greensat/demo.py sobre un recinto real de Aranjuez).
-const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
+// Para usar datos REALES desde la web publicada con el backend en vuestro ordenador:
+//   https://ratadecloaca.github.io/greensat/?api=http://localhost:8000   (se recuerda)
+//   https://ratadecloaca.github.io/greensat/?api=demo                     (vuelve a la demo)
+function urlApi(): string | undefined {
+  const env = import.meta.env.VITE_API_URL as string | undefined
+  try {
+    const q = new URLSearchParams(location.search).get('api')
+    if (q === 'demo') localStorage.removeItem('greensat-api')
+    else if (q) localStorage.setItem('greensat-api', q)
+    return (q && q !== 'demo' ? q : localStorage.getItem('greensat-api')) || env || undefined
+  } catch {
+    return env
+  }
+}
+const API = urlApi()?.replace(/\/$/, '')
 export const MODO_DEMO = !API
 
 async function pedir<T>(ruta: string, init?: RequestInit): Promise<T> {
@@ -52,4 +66,15 @@ export function dentro([x, y]: number[], anillo: number[][]) {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
   }
   return c
+}
+
+/** Línea de las vecinas en la gráfica: se pide aparte porque es el cálculo más lento. */
+export async function serieVecinas(p: Parcela, radio_km?: number): Promise<(number | null)[]> {
+  if (MODO_DEMO) return []
+  const r = await pedir<{ vecinas: (number | null)[] }>('/api/analisis/serie-vecinas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ referencia: p.referencia, geometry: p.geometry, propiedades: p.propiedades, radio_km }),
+  })
+  return r.vecinas
 }

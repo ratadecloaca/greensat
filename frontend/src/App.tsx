@@ -5,7 +5,7 @@ import SelectorCapas from './components/SelectorCapas'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
-import { MODO_DEMO, analizar, parcelaPorPunto, parcelaPorReferencia } from './lib/api'
+import { MODO_DEMO, analizar, parcelaPorPunto, parcelaPorReferencia, serieVecinas } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
 import { numero } from './lib/colors'
 import type { Analisis, Parcela, Variable } from './lib/types'
@@ -34,6 +34,25 @@ function useEscaneo() {
     raf.current = requestAnimationFrame(paso)
   }, [])
   return { progreso, lanzar }
+}
+
+const PASOS_CARGA = [
+  'Consultando el recinto en el SIGPAC…',
+  'Buscando vecinas con el mismo cultivo…',
+  'Leyendo 9 años de imágenes Sentinel-2…',
+  'Quitando nubes y sombras…',
+  'Midiendo cada píxel de 10 × 10 m…',
+  'Comparando con tus vecinas…',
+  'Casi listo…',
+]
+function MensajeCarga() {
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    if (MODO_DEMO) return
+    const id = setInterval(() => setI((x) => Math.min(x + 1, PASOS_CARGA.length - 1)), 6000)
+    return () => clearInterval(id)
+  }, [])
+  return <>{MODO_DEMO ? 'Consultando SIGPAC y Sentinel-2…' : PASOS_CARGA[i]}</>
 }
 
 function Aviso({ texto, onCerrar }: { texto: string; onCerrar: () => void }) {
@@ -83,6 +102,11 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       const a = await analizar(p)
       setAnalisis(a)
       lanzar(1500)
+      // La línea de las vecinas llega después y se añade a la gráfica sin bloquear la vista
+      if (!MODO_DEMO) {
+        serieVecinas(p).then((v) => setAnalisis((prev) => prev && prev.parcela.referencia_texto === a.parcela.referencia_texto
+          ? { ...prev, serie: prev.serie.map((q, i) => ({ ...q, vecinas: v[i] ?? null })) } : prev)).catch(() => {})
+      }
     } catch (e) {
       setAviso(`No se pudo analizar la parcela: ${(e as Error).message}`)
     } finally {
@@ -100,7 +124,7 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
-        {MODO_DEMO && <span className="pastilla">Demostración · datos simulados a 20/06/2026</span>}
+        <span className="pastilla">{MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026' : 'Datos reales · Sentinel-2 y SIGPAC'}</span>
         <button className="boton boton--suave barra__cuenta" onClick={onCuenta}>Entrar</button>
       </header>
 
@@ -143,7 +167,7 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       {(cargando || (analisis && progreso > 0 && progreso < 1.35)) && (
         <div className="pista panel pista--escaneo">
           <span className="girando" />
-          <span>{cargando ? 'Consultando SIGPAC y Sentinel-2…' : `Escaneando ${analisis?.pixeles.length} píxeles de 10 × 10 m…`}</span>
+          <span>{cargando ? <MensajeCarga /> : `Escaneando ${analisis?.pixeles.length} píxeles de 10 × 10 m…`}</span>
         </div>
       )}
       {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
