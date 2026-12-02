@@ -5,7 +5,7 @@ import SelectorCapas from './components/SelectorCapas'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
-import { MODO_DEMO, analizar, parcelaPorPunto, parcelaPorReferencia, serieVecinas } from './lib/api'
+import { MODO_DEMO, URL_API, analizar, parcelaPorPunto, parcelaPorReferencia, recintosEn, serieVecinas, servidorActivo } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
 import { numero } from './lib/colors'
 import type { Analisis, Parcela, Variable } from './lib/types'
@@ -87,6 +87,18 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
   const [misParcelas, setMisParcelas] = useState(true)
   // Con mucho zoom los paneles se vuelven translúcidos para no tapar la parcela
   const [cerca, setCerca] = useState(false)
+  // Modo real: estado de la conexión con el backend y lindes SIGPAC visibles
+  const [conexion, setConexion] = useState<'ok' | 'fallo' | 'comprobando'>(MODO_DEMO ? 'ok' : 'comprobando')
+  const [recintos, setRecintos] = useState<{ ref: string; anillo: number[][] }[]>([])
+  const [zoom, setZoom] = useState(15.6)
+  const pedidoRecintos = useRef(0)
+  useEffect(() => { servidorActivo().then((ok) => setConexion(ok ? 'ok' : 'fallo')) }, [])
+  const alMover = (b: [number, number, number, number], z: number) => {
+    setZoom(z)
+    if (MODO_DEMO || z < 15) { setRecintos([]); return }
+    const id = ++pedidoRecintos.current
+    recintosEn(b).then((r) => { if (id === pedidoRecintos.current) setRecintos(r) }).catch(() => {})
+  }
   const { progreso, lanzar } = useEscaneo()
 
   const abrir = async (p: Parcela | null) => {
@@ -119,12 +131,16 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       <MapView analisis={analisis} parcela={parcela} colorVar={colorVar} alturaVar={alturaVar}
         progreso={progreso} vista3d={vista3d} margen={margenVisor}
         onZoom={(z) => setCerca(z >= 16.9)}
+        recintos={analisis ? [] : recintos} onMover={alMover}
         onClick={async (lon, lat) => { if (!cargando) abrir(await parcelaPorPunto(lon, lat)) }} />
 
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
-        <span className="pastilla">{MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026' : 'Datos reales · Sentinel-2 y SIGPAC'}</span>
+        <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
+          {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026'
+            : conexion === 'fallo' ? 'Sin conexión con el servidor' : 'Datos reales · Sentinel-2 y SIGPAC'}
+        </span>
         <button className="boton boton--suave barra__cuenta" onClick={onCuenta}>Entrar</button>
       </header>
 
@@ -156,7 +172,8 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       {!analisis && !cargando && (
         <div className="pista panel">
           <Simbolo size={26} />
-          <span>Toca una parcela del mapa o búscala por su referencia SIGPAC</span>
+          <span>{!MODO_DEMO && zoom < 15 ? 'Acerca el mapa para ver las parcelas del SIGPAC'
+            : 'Toca una parcela del mapa o búscala por su referencia SIGPAC'}</span>
           {MODO_DEMO && (
             <button className="boton boton--primario" onClick={async () => abrir(await parcelaPorReferencia({ ...REF_DEMO, agregado: 0, zona: 0 }))}>
               Probar con la de Aranjuez
@@ -171,6 +188,14 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
         </div>
       )}
       {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
+      {conexion === 'fallo' && (
+        <div className="aviso-conexion panel" role="alert">
+          <b>No se puede conectar con {URL_API}</b>
+          <p>Comprueba que el servidor está en marcha (<code>uvicorn greensat.api:app --port 8000</code> en la carpeta
+            backend). Si Chrome pregunta si esta web puede acceder a dispositivos de tu red local, pulsa <b>Permitir</b> y recarga.</p>
+          <a className="boton boton--suave" href="?api=demo#mapa">Volver a la demostración</a>
+        </div>
+      )}
     </div>
   )
 }

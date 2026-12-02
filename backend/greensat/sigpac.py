@@ -135,6 +135,12 @@ class SigpacClient:
         props = _public(f["properties"]) | self._cultivo_de(ref)
         return Parcela(ref, f["geometry"], props)
 
+    def recintos_en(self, oeste: float, sur: float, este: float, norte: float, maximo: int = 1500) -> list[dict]:
+        """Lindes de los recintos de una zona (para dibujarlos en el mapa)."""
+        feats = self._items("recintos", bbox=(oeste, sur, este, norte), limit=500)[:maximo]
+        return [{"type": "Feature", "geometry": f["geometry"], "properties": {"ref": ":".join(
+            str(int(f["properties"].get(k) or 0)) for k in REF_FIELDS)}} for f in feats]
+
     def vecinas(self, parcela: Parcela, radio_km: float, maximo: int) -> list[Parcela]:
         """Parcelas con el MISMO cultivo declarado dentro del radio.
 

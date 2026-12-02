@@ -78,3 +78,22 @@ export async function serieVecinas(p: Parcela, radio_km?: number): Promise<(numb
   })
   return r.vecinas
 }
+
+export async function servidorActivo(): Promise<boolean> {
+  if (MODO_DEMO) return true
+  return fetch(`${API}/api/salud`).then((r) => r.ok).catch(() => false)
+}
+
+export const URL_API = API
+
+/** Lindes de los recintos SIGPAC de la zona visible (solo en modo real y con zoom cercano). */
+export async function recintosEn(b: [number, number, number, number]): Promise<{ ref: string; anillo: number[][] }[]> {
+  if (MODO_DEMO) return []
+  const [oeste, sur, este, norte] = b
+  const r = await pedir<{ features: { geometry: { type: string; coordinates: any }; properties: { ref: string } }[] }>(
+    `/api/recintos?oeste=${oeste}&sur=${sur}&este=${este}&norte=${norte}`)
+  return r.features.map((f) => ({
+    ref: f.properties.ref,
+    anillo: f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0],
+  }))
+}

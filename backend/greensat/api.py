@@ -15,8 +15,10 @@ from .sigpac import Parcela, SigpacClient
 
 app = FastAPI(title="GreenSat API", version="0.1.0",
               description="Vigor (NDVI) de parcelas agrícolas frente a sus vecinas.")
+# allow_private_network: Chrome exige este permiso cuando una web publicada (GitHub Pages)
+# llama a un servidor en el propio ordenador (localhost).
 app.add_middleware(CORSMiddleware, allow_origins=get_settings().cors_origins.split(","),
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"], allow_private_network=True)
 
 
 class AnalisisPeticion(BaseModel):
@@ -37,6 +39,14 @@ def parcela_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Qu
     if p is None:
         raise HTTPException(404, "No hay ningún recinto SIGPAC en ese punto")
     return p.to_dict()
+
+
+@app.get("/api/recintos")
+def recintos(oeste: float, sur: float, este: float, norte: float):
+    """Lindes de los recintos SIGPAC visibles en el mapa (solo con zoom cercano)."""
+    if (este - oeste) * (norte - sur) > 0.004:
+        raise HTTPException(400, "Zona demasiado grande: acerca más el mapa")
+    return {"type": "FeatureCollection", "features": SigpacClient().recintos_en(oeste, sur, este, norte)}
 
 
 @app.get("/api/parcela/referencia")

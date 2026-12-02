@@ -24,6 +24,9 @@ interface Props {
   margen?: () => { top: number; bottom: number; left: number; right: number }
   onClick?: (lon: number, lat: number) => void
   onZoom?: (zoom: number) => void
+  // Lindes de los recintos SIGPAC de la zona visible (modo real)
+  recintos?: { ref: string; anillo: number[][] }[]
+  onMover?: (bbox: [number, number, number, number], zoom: number) => void
 }
 
 export interface Celda { pol: number[][]; orden: number; px: Pixel }
@@ -54,6 +57,8 @@ export default function MapView(props: Props) {
   clickRef.current = props.onClick
   const zoomRef = useRef(props.onZoom)
   zoomRef.current = props.onZoom
+  const moverRef = useRef(props.onMover)
+  moverRef.current = props.onMover
 
   // ------------------------------------------------------------- creación del mapa
   useEffect(() => {
@@ -86,6 +91,14 @@ export default function MapView(props: Props) {
     m.on('load', () => m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'))
     m.on('click', (e) => clickRef.current?.(e.lngLat.lng, e.lngLat.lat))
     m.on('zoom', () => zoomRef.current?.(m.getZoom()))
+    // Zona de ~2,5 × 2,5 km alrededor del centro: con el mapa inclinado los límites de la
+    // vista llegan hasta el horizonte y serían demasiado grandes para pedir recintos.
+    const avisarMovimiento = () => {
+      const c = m.getCenter(), dLat = 0.0115, dLon = dLat / Math.cos((c.lat * Math.PI) / 180)
+      moverRef.current?.([c.lng - dLon, c.lat - dLat, c.lng + dLon, c.lat + dLat], m.getZoom())
+    }
+    m.on('moveend', avisarMovimiento)
+    m.once('load', avisarMovimiento)
     mapa.current = m
     capa.current = ov
     return () => m.remove()
@@ -133,6 +146,13 @@ export default function MapView(props: Props) {
     }
     const layers: any[] = []
 
+    if (props.recintos?.length) {
+      layers.push(new PathLayer({
+        id: 'recintos', data: props.recintos, getPath: (d: any) => d.anillo,
+        getColor: [255, 250, 235, 150], getWidth: 1.2, widthUnits: 'pixels', pickable: true,
+        autoHighlight: true, highlightColor: [227, 178, 60, 255],
+      }))
+    }
     if (borde.length) {
       layers.push(
         new SolidPolygonLayer({
@@ -187,7 +207,7 @@ export default function MapView(props: Props) {
       }
     }
     capa.current.setProps({ layers })
-  }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d])
+  }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos])
 
   return <div ref={caja} className="mapa" />
 }
