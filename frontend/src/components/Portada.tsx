@@ -5,6 +5,7 @@ import { MapboxOverlay } from '@deck.gl/mapbox'
 import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
 import { ALTURA_MAX, celdas, type Celda } from './MapView'
 import { Logo, Simbolo } from './Logo'
+import { BotonCuenta } from './Cuenta'
 import { VARIABLES, color, gradiente, numero } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
 import { cargarDemo } from '../lib/api'
@@ -279,7 +280,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
       <nav className="nav">
         <Logo size={24} inverso />
         <div className="nav__enlaces">
-          <button className="boton boton--fantasma" onClick={onCuenta}>Entrar</button>
+          <BotonCuenta oscuro onAgrofriends={() => { location.hash = 'agrofriends' }} />
           <button className="boton boton--oro" onClick={onEntrar}>Abrir el visor</button>
         </div>
       </nav>

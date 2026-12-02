@@ -5,6 +5,10 @@ import SelectorCapas from './components/SelectorCapas'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
+import Agrofriends, { novedadAutomatica } from './components/Agrofriends'
+import { Acceso, BotonCuenta } from './components/Cuenta'
+import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
+import { sb, type ParcelaGuardada } from './lib/supabase'
 import { MODO_DEMO, URL_API, analizar, parcelaPorPunto, parcelaPorReferencia, recintosEn, serieVecinas, servidorActivo } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
 import { numero } from './lib/colors'
@@ -60,23 +64,19 @@ function Aviso({ texto, onCerrar }: { texto: string; onCerrar: () => void }) {
   return <div className="toast" role="status">{texto}</div>
 }
 
-function Modal({ onCerrar }: { onCerrar: () => void }) {
-  return (
-    <div className="modal" onClick={onCerrar}>
-      <div className="modal__caja panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Agrofriends">
-        <Simbolo size={52} />
-        <h3>Agrofriends</h3>
-        <p>Con tu cuenta podrás guardar tus parcelas, recibir avisos y descubrir a los agricultores de tu zona:
-          qué cultivan, cómo van sus campos y sus novedades.</p>
-        <p className="sutil">Disponible en la siguiente fase del prototipo.</p>
-        <button className="boton boton--primario" onClick={onCerrar}>Entendido</button>
-      </div>
-    </div>
-  )
-}
-
 // ------------------------------------------------------------------------------ visor
-function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => void }) {
+function Visor({ onInicio }: { onInicio: () => void }) {
+  const { session, abrirAcceso } = useSesion()
+  const uid = session?.user.id
+  // Parcelas guardadas del usuario (Supabase)
+  const [guardadas, setGuardadas] = useState<ParcelaGuardada[]>([])
+  const [nombreNueva, setNombreNueva] = useState<string | null>(null)
+  const cargarGuardadas = async () => {
+    if (!uid) { setGuardadas([]); return }
+    const { data } = await sb.from('parcelas').select('*').eq('usuario', uid).order('creado')
+    setGuardadas((data ?? []) as ParcelaGuardada[])
+  }
+  useEffect(() => { cargarGuardadas() }, [uid])
   const [parcela, setParcela] = useState<Parcela | null>(null)
   const [analisis, setAnalisis] = useState<Analisis | null>(null)
   const [cargando, setCargando] = useState(false)
@@ -100,6 +100,42 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
     recintosEn(b).then((r) => { if (id === pedidoRecintos.current) setRecintos(r) }).catch(() => {})
   }
   const { progreso, lanzar } = useEscaneo()
+  useEffect(() => {
+    const ref = tomarPendiente()
+    if (ref) parcelaPorReferencia({ agregado: 0, zona: 0, ...ref }).then(abrir)
+  }, [])
+
+  const guardar = async (nombre: string) => {
+    if (!analisis || !uid) return
+    const p = analisis.parcela
+    const { error } = await sb.from('parcelas').insert({
+      usuario: uid, nombre: nombre.trim() || `Pol. ${p.referencia.poligono} · Parc. ${p.referencia.parcela}`,
+      referencia: p.referencia, ref_texto: p.referencia_texto, geometry: p.geometry,
+      cultivo: p.propiedades.parc_producto ?? null, sistema: p.propiedades.parc_sistexp ?? null,
+      superficie_m2: p.propiedades.parc_supcult ?? null, ultimo_ndvi: analisis.actual.ndvi,
+      ultimo_pct_max: analisis.pct_max_propio, ultimo_percentil: analisis.vecinas.percentil ?? null,
+      fecha_imagen: analisis.demo ? null : analisis.fecha_imagen,
+    })
+    setAviso(error ? `No se pudo guardar: ${error.message}` : 'Parcela guardada en tu cuenta.')
+    setNombreNueva(null)
+    cargarGuardadas()
+  }
+  const yaGuardada = analisis ? guardadas.find((x) => x.ref_texto === analisis.parcela.referencia_texto) : undefined
+  const accionGuardar = !analisis ? null : !uid ? (
+    <button className="boton boton--suave boton--peq" onClick={() => abrirAcceso('entrar', 'Entra o crea tu cuenta para guardar tus parcelas.')}>
+      Guardar en mis parcelas
+    </button>
+  ) : yaGuardada ? <span className="chip chip--fase">Guardada como «{yaGuardada.nombre}»</span>
+    : nombreNueva !== null ? (
+      <form className="renombrar" onSubmit={(e) => { e.preventDefault(); guardar(nombreNueva) }}>
+        <input value={nombreNueva} onChange={(e) => setNombreNueva(e.target.value)} autoFocus maxLength={80} placeholder="Nombre de la parcela" />
+        <button className="boton boton--primario boton--peq">Guardar</button>
+      </form>
+    ) : (
+      <button className="boton boton--primario boton--peq" onClick={() => setNombreNueva(`Pol. ${analisis.parcela.referencia.poligono} · Parc. ${analisis.parcela.referencia.parcela}`)}>
+        Guardar en mis parcelas
+      </button>
+    )
 
   const abrir = async (p: Parcela | null) => {
     if (!p) {
@@ -114,6 +150,15 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
       const a = await analizar(p)
       setAnalisis(a)
       lanzar(1500)
+      const g = guardadas.find((x) => x.ref_texto === a.parcela.referencia_texto)
+      if (g && uid && !a.demo) {
+        await sb.from('parcelas').update({
+          ultimo_ndvi: a.actual.ndvi, ultimo_pct_max: a.pct_max_propio, ultimo_percentil: a.vecinas.percentil ?? null,
+          fecha_imagen: a.fecha_imagen,
+        }).eq('id', g.id)
+        novedadAutomatica(uid, g, a.pct_max_propio, a.vecinas.percentil ?? null).catch(() => {})
+        cargarGuardadas()
+      }
       // La línea de las vecinas llega después y se añade a la gráfica sin bloquear la vista
       if (!MODO_DEMO) {
         serieVecinas(p).then((v) => setAnalisis((prev) => prev && prev.parcela.referencia_texto === a.parcela.referencia_texto
@@ -141,7 +186,7 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
           {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026'
             : conexion === 'fallo' ? 'Sin conexión con el servidor' : 'Datos reales · Sentinel-2 y SIGPAC'}
         </span>
-        <button className="boton boton--suave barra__cuenta" onClick={onCuenta}>Entrar</button>
+        <div className="barra__cuenta"><BotonCuenta onAgrofriends={() => { location.hash = 'agrofriends' }} /></div>
       </header>
 
       <aside className={`mis panel ${misParcelas ? '' : 'mis--cerrado'}`}>
@@ -151,13 +196,32 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
         </button>
         {misParcelas && (
           <div className="mis__lista">
-            <button className={`mis__item ${analisis ? 'mis__item--activo' : ''}`}
-              onClick={async () => abrir(await parcelaPorReferencia({ ...REF_DEMO, agregado: 0, zona: 0 }))}>
-              <span className="mis__punto" style={{ background: 'var(--esmeralda)' }} />
-              <span><b>Vega de Aranjuez</b><small>{nombreCultivo(4)} · 7,69 ha</small></span>
-              {analisis && <em>{numero(analisis.actual.ndvi ?? 0)}</em>}
-            </button>
-            <button className="mis__nueva" onClick={onCuenta}>+ Guardar más parcelas</button>
+            {uid ? (
+              <>
+                {guardadas.map((g) => (
+                  <button key={g.id} className={`mis__item ${analisis?.parcela.referencia_texto === g.ref_texto ? 'mis__item--activo' : ''}`}
+                    onClick={async () => abrir(await parcelaPorReferencia(g.referencia))}>
+                    <span className="mis__punto" style={{ background: 'var(--esmeralda)' }} />
+                    <span><b>{g.nombre}</b><small>{nombreCultivo(g.cultivo ?? undefined)}{g.superficie_m2 ? ` · ${numero(g.superficie_m2 / 10000, 2)} ha` : ''}</small></span>
+                    {g.ultimo_ndvi != null && <em>{numero(g.ultimo_ndvi)}</em>}
+                  </button>
+                ))}
+                {guardadas.length === 0 && <p className="sutil mis__vacio">Analiza una parcela y pulsa «Guardar en mis parcelas».</p>}
+                <button className="mis__nueva" onClick={() => { location.hash = 'agrofriends/perfil' }}>Gestionar mis parcelas</button>
+              </>
+            ) : (
+              <>
+                <button className={`mis__item ${analisis ? 'mis__item--activo' : ''}`}
+                  onClick={async () => abrir(await parcelaPorReferencia({ ...REF_DEMO, agregado: 0, zona: 0 }))}>
+                  <span className="mis__punto" style={{ background: 'var(--esmeralda)' }} />
+                  <span><b>Vega de Aranjuez</b><small>Parcela de ejemplo · 7,69 ha</small></span>
+                  {analisis && <em>{numero(analisis.actual.ndvi ?? 0)}</em>}
+                </button>
+                <button className="mis__nueva" onClick={() => abrirAcceso('entrar', 'Entra o crea tu cuenta para guardar tus parcelas.')}>
+                  + Entra para guardar tus parcelas
+                </button>
+              </>
+            )}
           </div>
         )}
       </aside>
@@ -167,7 +231,7 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
           setColor={setColor} setAltura={setAltura} setVista3d={setVista3d} />
       )}
 
-      {analisis && progreso >= 1.35 && <FichaParcela a={analisis} onCerrar={() => { setAnalisis(null); setParcela(null) }} />}
+      {analisis && progreso >= 1.35 && <FichaParcela a={analisis} accion={accionGuardar} onCerrar={() => { setAnalisis(null); setParcela(null); setNombreNueva(null) }} />}
 
       {!analisis && !cargando && (
         <div className="pista panel">
@@ -200,21 +264,32 @@ function Visor({ onInicio, onCuenta }: { onInicio: () => void; onCuenta: () => v
   )
 }
 
-export default function App() {
-  const [vista, setVista] = useState<'portada' | 'mapa'>(location.hash === '#mapa' ? 'mapa' : 'portada')
-  const [cuenta, setCuenta] = useState(false)
+type Ruta = 'portada' | 'mapa' | 'agrofriends'
+const rutaActual = (): Ruta => {
+  const h = location.hash.replace('#', '')
+  return h === 'mapa' ? 'mapa' : h.startsWith('agrofriends') ? 'agrofriends' : 'portada'
+}
+
+function Rutas() {
+  const { session, abrirAcceso } = useSesion()
+  const [vista, setVista] = useState<Ruta>(rutaActual)
   useEffect(() => {
-    const f = () => setVista(location.hash === '#mapa' ? 'mapa' : 'portada')
+    const f = () => { const r = rutaActual(); setVista((v) => { if (v !== r) window.scrollTo(0, 0); return r }) }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
-  const ir = (v: 'portada' | 'mapa') => { location.hash = v === 'mapa' ? 'mapa' : ''; setVista(v); window.scrollTo(0, 0) }
+  const ir = (r: Ruta) => { location.hash = r === 'portada' ? '' : r }
   return (
     <>
-      {vista === 'portada'
-        ? <Portada onEntrar={() => ir('mapa')} onCuenta={() => setCuenta(true)} />
-        : <Visor onInicio={() => ir('portada')} onCuenta={() => setCuenta(true)} />}
-      {cuenta && <Modal onCerrar={() => setCuenta(false)} />}
+      {vista === 'portada' && <Portada onEntrar={() => ir('mapa')}
+        onCuenta={() => (session ? ir('agrofriends') : abrirAcceso('registro'))} />}
+      {vista === 'mapa' && <Visor onInicio={() => ir('portada')} />}
+      {vista === 'agrofriends' && <Agrofriends onMapa={() => ir('mapa')} />}
+      <Acceso />
     </>
   )
+}
+
+export default function App() {
+  return <ProveedorSesion><Rutas /></ProveedorSesion>
 }

@@ -45,7 +45,7 @@ const Avisos = ({ lista }: { lista: Aviso[] }) => (
   </ul>
 )
 
-export default function FichaParcela({ a, onCerrar }: { a: Analisis; onCerrar: () => void }) {
+export default function FichaParcela({ a, onCerrar, accion }: { a: Analisis; onCerrar: () => void; accion?: ReactNode }) {
   const p = a.parcela.propiedades
   const r = a.parcela.referencia
   const v = a.vecinas
@@ -69,6 +69,8 @@ export default function FichaParcela({ a, onCerrar }: { a: Analisis; onCerrar: (
           <svg viewBox="0 0 14 14" width="14" height="14"><path d="M3 3l8 8M11 3l-8 8" /></svg>
         </button>
       </header>
+
+      {accion && <div className="ficha__accion">{accion}</div>}
 
       <div className="ficha__ndvi">
         <div>
