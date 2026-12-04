@@ -3,7 +3,6 @@
 -- usuarios reales A (Aranjuez) y B (Ocaña)
 insert into auth.users values ('aaaaaaaa-0000-4000-8000-000000000000','a@x.es','{"nombre":"Ana","apellidos":"Prueba","municipio":"Aranjuez","lon":-3.60,"lat":40.03,"cultivos":["Maíz","Trigo"]}');
 insert into auth.users values ('bbbbbbbb-0000-4000-8000-000000000000','b@x.es','{"nombre":"Bea","municipio":"Ocaña","lon":-3.50,"lat":39.96}');
-grant usage, select on all sequences in schema public to authenticated;
 
 set role authenticated;
 set request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000000';

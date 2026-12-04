@@ -1,5 +1,6 @@
 -- Imitación mínima de Supabase para probar el esquema
-create role anon nologin; create role authenticated nologin;
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 create schema auth;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -11,6 +12,4 @@ create function storage.foldername(name text) returns text[] language sql immuta
 create publication supabase_realtime;
 grant usage on schema public, auth, storage to authenticated, anon;
 grant execute on function auth.uid() to authenticated;
-alter default privileges in schema public grant all on tables to authenticated;
-alter default privileges in schema public grant all on sequences to authenticated;
 grant all on all tables in schema storage to authenticated;

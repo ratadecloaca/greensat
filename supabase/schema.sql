@@ -84,6 +84,15 @@ create table if not exists public.mensajes (
 );
 create index if not exists mensajes_para_leido on public.mensajes (para, leido);
 
+-- ------------------------------------------------------------------ permisos de tabla
+-- Los proyectos nuevos de Supabase ya no dan permisos automáticos sobre las tablas nuevas:
+-- hay que concederlos. Quién ve QUÉ FILAS lo siguen decidiendo las reglas (RLS) de abajo.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.perfiles, public.perfiles_privado, public.parcelas,
+  public.seguimientos, public.publicaciones to authenticated;
+grant select, insert on public.mensajes to authenticated;
+grant usage, select on sequence public.mensajes_id_seq to authenticated;
+
 -- ------------------------------------------------------------------ funciones de apoyo
 -- SECURITY DEFINER para poder consultarse desde las reglas sin recursión.
 create or replace function public.sigue(a uuid, b uuid) returns boolean
@@ -275,3 +284,8 @@ create policy fotos_borrar on storage.objects for delete to authenticated
 do $$ begin
   alter publication supabase_realtime add table public.mensajes;
 exception when duplicate_object then null; end $$;
+
+-- funciones que llama la web
+grant execute on function public.agricultores_cercanos(double precision), public.publicaciones_zona(double precision, integer),
+  public.contadores(), public.sigue(uuid, uuid), public.amigos(uuid, uuid), public.permite(uuid, text),
+  public.distancia_km(double precision, double precision, double precision, double precision) to authenticated;
