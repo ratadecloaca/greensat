@@ -27,7 +27,15 @@ interface Props {
   // Lindes de los recintos SIGPAC de la zona visible (modo real)
   recintos?: { ref: string; anillo: number[][] }[]
   onMover?: (bbox: [number, number, number, number], zoom: number) => void
+  // Modo «Buscar» de Agrofriends: avatares de agricultores sobre el mapa
+  personas?: PersonaMapa[]
+  personaSel?: string | null
+  onPersona?: (id: string) => void
+  // Orden de cámara: encuadrar varios puntos o centrar en uno (cambia el token para repetir)
+  camara?: { token: number; puntos?: [number, number][]; centro?: [number, number]; zoom?: number; pitch?: number; bearing?: number }
 }
+
+export interface PersonaMapa { id: string; lon: number; lat: number; nombre: string; iniciales: string; foto_url: string | null; yo?: boolean }
 
 export interface Celda { pol: number[][]; orden: number; px: Pixel }
 
@@ -59,6 +67,9 @@ export default function MapView(props: Props) {
   zoomRef.current = props.onZoom
   const moverRef = useRef(props.onMover)
   moverRef.current = props.onMover
+  const personaRef = useRef(props.onPersona)
+  personaRef.current = props.onPersona
+  const pines = useRef(new Map<string, { marca: maplibregl.Marker; el: HTMLElement }>())
 
   // ------------------------------------------------------------- creación del mapa
   useEffect(() => {
@@ -208,6 +219,51 @@ export default function MapView(props: Props) {
     }
     capa.current.setProps({ layers })
   }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos])
+
+  // ------------------------------------------------------------- personas (modo Buscar)
+  useEffect(() => {
+    const m = mapa.current
+    if (!m) return
+    pines.current.forEach(({ marca }) => marca.remove())
+    pines.current.clear()
+    if (!props.personas?.length) return
+    // Varias personas en el mismo municipio se reparten en corro alrededor del punto
+    const grupos = new Map<string, PersonaMapa[]>()
+    props.personas.forEach((p) => { const k = `${p.lon.toFixed(2)},${p.lat.toFixed(2)}`; grupos.set(k, [...(grupos.get(k) ?? []), p]) })
+    grupos.forEach((g) => g.forEach((p, i) => {
+      const el = document.createElement('button')
+      el.className = `pin ${p.yo ? 'pin--yo' : ''}`
+      el.setAttribute('aria-label', p.yo ? 'Tu municipio' : p.nombre)
+      el.innerHTML = '<span class="pin__cara"></span><span class="pin__punta"></span>'
+      const cara = el.firstChild as HTMLElement
+      if (p.foto_url) { const img = document.createElement('img'); img.src = p.foto_url; img.alt = ''; cara.appendChild(img) }
+      else cara.textContent = p.yo ? 'Tú' : p.iniciales
+      if (!p.yo) el.onclick = (e) => { e.stopPropagation(); personaRef.current?.(p.id) }
+      const ang = (2 * Math.PI * i) / g.length - Math.PI / 2
+      const r = g.length > 1 ? 30 : 0
+      const marca = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [r * Math.cos(ang), r * Math.sin(ang)] })
+        .setLngLat([p.lon, p.lat]).addTo(m)
+      pines.current.set(p.id, { marca, el })
+    }))
+  }, [props.personas])
+
+  useEffect(() => {
+    pines.current.forEach(({ el }, id) => el.classList.toggle('pin--sel', id === props.personaSel))
+  }, [props.personaSel, props.personas])
+
+  useEffect(() => {
+    const m = mapa.current, c = props.camara
+    if (!m || !c) return
+    const padding = props.margen?.() ?? { top: 60, bottom: 40, left: 40, right: 40 }
+    if (c.puntos?.length) {
+      const b = new maplibregl.LngLatBounds(c.puntos[0], c.puntos[0])
+      c.puntos.forEach((p) => b.extend(p))
+      m.fitBounds(b, { padding: { top: padding.top + 70, bottom: padding.bottom + 50, left: padding.left + 50, right: padding.right + 50 },
+        maxZoom: 11.5, pitch: 0, bearing: 0, duration: 1800 })
+    } else if (c.centro) {
+      m.flyTo({ center: c.centro, zoom: c.zoom ?? 12, pitch: c.pitch ?? 0, bearing: c.bearing ?? 0, padding, duration: 1400, essential: true })
+    }
+  }, [props.camara?.token])
 
   return <div ref={caja} className="mapa" />
 }
