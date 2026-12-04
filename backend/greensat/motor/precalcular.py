@@ -164,12 +164,15 @@ def paso_resultados(base: Base, provincia: int) -> dict:
 
     redes = {m["producto"]: de_dict(base.modelo(provincia, m["producto"])["red"]) for m in base.modelos(provincia)}
     ent = [IDX[e] for e in ENTRADAS]
-    suma: dict[str, dict[int, float]] = {k: defaultdict(float) for k in ("n", "ndvi", "pot", "brecha")}
-    for arr, etiqueta, _, producto_de in _por_tesela(base, provincia, epsg_provincia(provincia)):
+    # Dos sumas: solo el núcleo de cada recinto (sin la franja del linde) y todos sus píxeles.
+    # Se usa el núcleo; los recintos tan estrechos que no tienen núcleo usan todos.
+    sumas = {zona: {k: defaultdict(float) for k in ("n", "ndvi", "pot", "brecha")} for zona in ("nucleo", "todo")}
+    for arr, etiqueta, nucleo, producto_de in _por_tesela(base, provincia, epsg_provincia(provincia)):
         ok = (etiqueta > 0) & np.isfinite(arr[[IDX["ndvi_medio"]] + ent]).all(axis=0)
         if not ok.any():
             continue
         ids_px = etiqueta[ok]
+        es_nucleo = nucleo[ok]
         prod_px = producto_de[ids_px]
         X = arr[ent][:, ok].T.astype(np.float64)
         ndvi = arr[IDX["ndvi_medio"]][ok].astype(np.float64)
@@ -179,14 +182,21 @@ def paso_resultados(base: Base, provincia: int) -> dict:
                 continue
             pot = red.predecir(X[sel])
             br = np.clip(100 * (pot - ndvi[sel]) / np.maximum(pot, 1e-6), 0, 100)
-            uids, inv = np.unique(ids_px[sel], return_inverse=True)
-            for nombre_v, v in (("n", np.ones_like(pot)), ("ndvi", ndvi[sel]), ("pot", pot), ("brecha", br)):
-                tot = np.bincount(inv, weights=v)
-                d = suma[nombre_v]
-                for i, val in zip(uids.tolist(), tot.tolist()):
-                    d[i] += val
-    filas = [(i, int(n), suma["ndvi"][i] / n, suma["pot"][i] / n, suma["brecha"][i] / n)
-             for i, n in suma["n"].items() if n]
+            for zona, m in (("todo", np.ones(len(pot), bool)), ("nucleo", es_nucleo[sel])):
+                if not m.any():
+                    continue
+                uids, inv = np.unique(ids_px[sel][m], return_inverse=True)
+                for nombre_v, v in (("n", np.ones(m.sum())), ("ndvi", ndvi[sel][m]), ("pot", pot[m]), ("brecha", br[m])):
+                    tot = np.bincount(inv, weights=v)
+                    d = sumas[zona][nombre_v]
+                    for i, val in zip(uids.tolist(), tot.tolist()):
+                        d[i] += val
+    filas = []
+    for i, n_todo in sumas["todo"]["n"].items():
+        z = "nucleo" if sumas["nucleo"]["n"].get(i) else "todo"
+        s_ = sumas[z]
+        n = s_["n"][i]
+        filas.append((i, int(n), s_["ndvi"][i] / n, s_["pot"][i] / n, s_["brecha"][i] / n))
     base.guardar_resultados(provincia, filas)
     return {"recintos_con_resultado": len(filas)}
 

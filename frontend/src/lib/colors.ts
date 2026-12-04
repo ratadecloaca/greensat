@@ -104,17 +104,17 @@ export interface InfoVarPot {
 
 export const VARIABLES_POT: Record<VarPot, InfoVarPot> = {
   brecha: {
-    nombre: 'Margen de mejora (brecha)', rampa: () => RAMPA_BRECHA,
+    nombre: 'Brecha', rampa: () => RAMPA_BRECHA,
     valor: (p) => p.brecha, altura: (v) => Math.min(1, 0.03 + v / 45),
     formato: (v) => `${Math.round(v)} %`, extremos: () => ['0 %', '40 % o más'],
   },
   potencial: {
-    nombre: 'NDVI potencial (red)', rampa: rampaEstirada,
+    nombre: 'NDVI potencial (máximo posible)', rampa: rampaEstirada,
     valor: (p) => p.potencial, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
     formato: (v) => num(v), extremos: (lo, hi) => [num(lo), num(hi)],
   },
   ndvi_medio: {
-    nombre: 'NDVI medio real', rampa: rampaEstirada,
+    nombre: 'NDVI actual', rampa: rampaEstirada,
     valor: (p) => p.ndvi_medio, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
     formato: (v) => num(v), extremos: (lo, hi) => [num(lo), num(hi)],
   },

@@ -2,12 +2,11 @@ import { useState } from 'react'
 import type { VarPot } from '../lib/types'
 import { COLOR_CLASE, VARIABLES_POT, css, gradiente } from '../lib/colors'
 
-const OPCIONES = Object.keys(VARIABLES_POT) as VarPot[]
 const CLASES = ['< 10 %', '10-20 %', '20-30 %', '≥ 30 %']
 
 /** Capas del modo potencial: qué representan las columnas, zonas de mejora y vista 3D. */
 export default function SelectorPotencial(props: {
-  varPot: VarPot; setVarPot: (v: VarPot) => void
+  varPot: VarPot
   verZonas: boolean; setVerZonas: (b: boolean) => void
   vista3d: boolean; setVista3d: (b: boolean) => void
   rango: [number, number]
@@ -45,14 +44,6 @@ export default function SelectorPotencial(props: {
             <button role="radio" aria-checked={props.verZonas} className={props.verZonas ? 'activo' : ''}
               onClick={() => props.setVerZonas(true)}>Zonas</button>
           </div>
-          {!props.verZonas && (
-            <label className="desplegable">
-              <span>Color y altura</span>
-              <select value={props.varPot} onChange={(e) => props.setVarPot(e.target.value as VarPot)}>
-                {OPCIONES.map((o) => <option key={o} value={o}>{VARIABLES_POT[o].nombre}</option>)}
-              </select>
-            </label>
-          )}
           <label className="interruptor">
             <input type="checkbox" checked={props.vista3d} onChange={(e) => props.setVista3d(e.target.checked)} />
             <span>Vista 3D</span>

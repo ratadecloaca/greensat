@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { GrupoPot, Potencial } from '../lib/types'
+import type { GrupoPot, Potencial, VarPot } from '../lib/types'
 import { nombreCultivo } from '../lib/cultivos'
 import { COLOR_CLASE, color, css, numero, RAMPA_BRECHA, textoSobre } from '../lib/colors'
 
@@ -45,7 +45,22 @@ function Validacion({ g }: { g: GrupoPot }) {
   )
 }
 
-export default function FichaPotencial({ pot, onCerrar }: { pot: Potencial; onCerrar: () => void }) {
+function Indicador({ activo, titulo, valor, detalle, color: col, onClick }: {
+  activo: boolean; titulo: string; valor: string; detalle: string; color: string; onClick: () => void
+}) {
+  return (
+    <button className={`indicador ${activo ? 'indicador--activo' : ''}`} onClick={onClick} aria-pressed={activo}>
+      <span className="indicador__titulo"><i style={{ background: col }} />{titulo}</span>
+      <b className="indicador__valor">{valor}</b>
+      <small>{detalle}</small>
+    </button>
+  )
+}
+
+export default function FichaPotencial({ pot, onCerrar, varPot, setVarPot, verZonas, setVerZonas }: {
+  pot: Potencial; onCerrar: () => void
+  varPot: VarPot; setVarPot: (v: VarPot) => void; verZonas: boolean; setVerZonas: (b: boolean) => void
+}) {
   const t = pot.total
   const grupos = pot.grupos
   const zonas = [...pot.zonas.features].sort((a, b) => b.properties.brecha_media - a.properties.brecha_media)
@@ -68,20 +83,28 @@ export default function FichaPotencial({ pot, onCerrar }: { pot: Potencial; onCe
         </button>
       </header>
 
-      <div className="ficha__ndvi">
-        <div>
-          <span className="etiqueta">Margen de mejora medio</span>
-          <div className="ficha__valor ficha__valor--pot">
-            {t.brecha_media != null && <i style={{ background: css(color(RAMPA_BRECHA, t.brecha_media)) }} />}
-            {t.brecha_media == null ? '—' : `${Math.round(t.brecha_media)} %`}
-          </div>
-          <span className="sutil">del NDVI que logran los mejores</span>
+      <div className="indicadores" role="group" aria-label="Qué ver en el mapa">
+        <Indicador activo={!verZonas && varPot === 'ndvi_medio'} titulo="Actual" color="#98c25a"
+          valor={t.ndvi_medio == null ? '—' : numero(t.ndvi_medio)} detalle="NDVI de tus parcelas"
+          onClick={() => { setVerZonas(false); setVarPot('ndvi_medio') }} />
+        <Indicador activo={!verZonas && varPot === 'potencial'} titulo="Máximo posible" color="#1d6634"
+          valor={t.potencial_medio == null ? '—' : numero(t.potencial_medio)} detalle="lo que logran los mejores"
+          onClick={() => { setVerZonas(false); setVarPot('potencial') }} />
+        <Indicador activo={!verZonas && varPot === 'brecha'} titulo="Brecha"
+          color={t.brecha_media == null ? '#ccc' : css(color(RAMPA_BRECHA, t.brecha_media))}
+          valor={t.brecha_media == null ? '—' : `${Math.round(t.brecha_media)} %`} detalle="lo que te falta"
+          onClick={() => { setVerZonas(false); setVarPot('brecha') }} />
+      </div>
+      <div className="comparativa">
+        <div className="comparativa__barra" aria-hidden="true">
+          <i style={{ width: `${t.pct_del_potencial ?? 0}%` }} />
         </div>
-        <div className="ficha__rango">
-          <span className="etiqueta">Potencial alcanzado</span>
-          <div className="barra-pot"><i style={{ width: `${t.pct_del_potencial ?? 0}%` }} /></div>
-          <span className="sutil">{t.pct_del_potencial == null ? 'Sin datos' : `${Math.round(t.pct_del_potencial)} % del techo de su terreno`}</span>
-        </div>
+        <span>{t.pct_del_potencial == null ? 'Sin datos' : `Rindes al ${Math.round(t.pct_del_potencial)} % de tu máximo`}</span>
+        {pot.zonas.features.length > 0 && (
+          <button className={`boton boton--peq ${verZonas ? 'boton--primario' : 'boton--suave'}`} onClick={() => setVerZonas(!verZonas)}>
+            {verZonas ? 'Ver píxeles' : `Ver ${pot.zonas.features.length} zonas de mejora`}
+          </button>
+        )}
       </div>
 
       <div className="ficha__secciones">

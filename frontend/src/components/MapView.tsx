@@ -106,6 +106,7 @@ export default function MapView(props: Props) {
     const ov = new MapboxOverlay({
       interleaved: true,
       layers: [],
+      getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : 'grab'),
       getTooltip: tooltip,
     })
     m.addControl(ov as unknown as maplibregl.IControl)
@@ -191,7 +192,8 @@ export default function MapView(props: Props) {
       const conResultado = !potencial
       layers.push(new SolidPolygonLayer<RecintoMapa>({
         id: 'recintos-pot', data: recintosPot, getPolygon: (d) => d.anillo as any, pickable: true,
-        getFillColor: (d) => d.brecha == null || !conResultado ? [255, 255, 255, 28] : [...color(RAMPA_BRECHA, d.brecha), 165] as any,
+        autoHighlight: true, highlightColor: [255, 255, 255, 110],
+        getFillColor: (d) => d.brecha == null || !conResultado ? [255, 255, 255, 28] : [...color(RAMPA_BRECHA, d.brecha), 150] as any,
         updateTriggers: { getFillColor: [conResultado] },
       }))
       layers.push(new PathLayer<RecintoMapa>({
@@ -226,6 +228,11 @@ export default function MapView(props: Props) {
     }
 
     if (props.recintos?.length) {
+      // relleno casi invisible que se ilumina al pasar el ratón: se ve qué parcela se va a elegir
+      layers.push(new SolidPolygonLayer({
+        id: 'recintos-relleno', data: props.recintos, getPolygon: (d: any) => d.anillo, pickable: true,
+        getFillColor: [255, 255, 255, 14], autoHighlight: true, highlightColor: [255, 255, 255, 80],
+      }))
       layers.push(new PathLayer({
         id: 'recintos', data: props.recintos, getPath: (d: any) => d.anillo,
         getColor: [255, 250, 235, 150], getWidth: 1.2, widthUnits: 'pixels', pickable: true,

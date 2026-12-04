@@ -131,7 +131,8 @@ export interface ZonaProps {
 export interface Potencial {
   parcelas: ParcelaPot[]
   grupos: GrupoPot[]
-  total: { n_parcelas: number; n_analizadas: number; ha_analizadas: number; brecha_media: number | null; pct_del_potencial: number | null }
+  total: { n_parcelas: number; n_analizadas: number; ha_analizadas: number; brecha_media: number | null; pct_del_potencial: number | null
+    ndvi_medio?: number | null; potencial_medio?: number | null }
   pixeles: PixelPot[]
   zonas: { type: 'FeatureCollection'; features: { type: 'Feature'; geometry: Geometry; properties: ZonaProps }[] }
   periodo: { desde: string; hasta: string }

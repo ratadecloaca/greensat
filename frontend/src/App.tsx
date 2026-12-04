@@ -263,9 +263,9 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         {!MODO_DEMO && (
           <div className="segmentado segmentado--barra" role="radiogroup" aria-label="Modo">
             <button role="radio" aria-checked={modo === 'vigor'} className={modo === 'vigor' ? 'activo' : ''}
-              onClick={() => cambiarModo('vigor')}>Vigor actual</button>
+              onClick={() => cambiarModo('vigor')}>Mi parcela</button>
             <button role="radio" aria-checked={modo === 'potencial'} className={modo === 'potencial' ? 'activo' : ''}
-              onClick={() => cambiarModo('potencial')}>Potencial <span className="nuevo">IA</span></button>
+              onClick={() => cambiarModo('potencial')}>Potencial</button>
           </div>
         )}
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
@@ -282,7 +282,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
           <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} maximo={MAX_PARCELAS}
             onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }} onCalcular={calcular} />
           {potencial ? (
-            <SelectorPotencial varPot={varPot} setVarPot={setVarPot} verZonas={verZonas} setVerZonas={setVerZonas}
+            <SelectorPotencial varPot={varPot} verZonas={verZonas} setVerZonas={setVerZonas}
               vista3d={vista3d} setVista3d={setVista3d} rango={rango} />
           ) : recintosPot.length > 0 && (
             <div className="leyenda-brecha panel">
@@ -291,7 +291,8 @@ function Visor({ onInicio }: { onInicio: () => void }) {
               <div className="leyenda__ext"><span>0 % · ya rinde como los mejores</span><span>40 % o más</span></div>
             </div>
           )}
-          {potencial && progreso >= 1.35 && <FichaPotencial pot={potencial} onCerrar={() => setPotencial(null)} />}
+          {potencial && progreso >= 1.35 && <FichaPotencial pot={potencial} onCerrar={() => setPotencial(null)}
+            varPot={varPot} setVarPot={setVarPot} verZonas={verZonas} setVerZonas={setVerZonas} />}
           {motor && !provinciasListas.length && (
             <div className="aviso-motor panel" role="status">
               <b>El motor aún no tiene ninguna provincia preparada.</b>

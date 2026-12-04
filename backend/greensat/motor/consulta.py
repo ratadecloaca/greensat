@@ -40,6 +40,16 @@ def _parcela(fila: tuple, cultivos: dict[int, str]) -> dict[str, Any]:
                             "parc_supcult": supcult, "cultivo_nombre": cultivos.get(producto)}}
 
 
+def interior(geom_proj, metros: float = 10.0):
+    """Quita una franja de 10 m junto al linde: ahí el píxel mezcla la parcela con caminos,
+    lindes o la parcela vecina y la brecha sale disparada (como el buffer de -10 m de ArcGIS).
+    En parcelas muy estrechas, donde no quedaría casi nada, se usa la parcela entera."""
+    dentro = geom_proj.buffer(-metros)
+    if dentro.is_empty or dentro.area < 0.3 * geom_proj.area:
+        return geom_proj
+    return dentro
+
+
 def parcela_por_punto(base: Base, lon: float, lat: float) -> dict | None:
     p = Point(lon, lat)
     for fila in base.recintos_en(lon, lat, lon, lat):
@@ -127,7 +137,7 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             continue
         epsg = teselas[0][2]
         ida = Transformer.from_crs(4326, epsg, always_xy=True)
-        leido = leer_geometria(teselas, proyectar(geom, ida))
+        leido = leer_geometria(teselas, interior(proyectar(geom, ida)))
         ok_ent = [IDX[e] for e in ENTRADAS]
         if leido is None:
             par["potencial"] = {"estado": "datos_insuficientes"}
@@ -199,7 +209,9 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
     return {
         "parcelas": parcelas, "grupos": salida_grupos,
         "total": {"n_parcelas": len(refs), "n_analizadas": len(con), "ha_analizadas": round(tot_px * 0.01, 2),
-                  "brecha_media": media("brecha_media"), "pct_del_potencial": media("pct_del_potencial")},
+                  "brecha_media": media("brecha_media"), "pct_del_potencial": media("pct_del_potencial"),
+                  "ndvi_medio": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None,
+                  "potencial_medio": round(sum(r["potencial_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None},
         "pixeles": pixeles, "zonas": {"type": "FeatureCollection", "features": zonas},
         "periodo": {"desde": "2019-06-15", "hasta": f"{ultimo_verano()}-09-15"},
         "radio_km": None, "ambito": "provincia", "fuentes": FUENTES, "demo": False,
