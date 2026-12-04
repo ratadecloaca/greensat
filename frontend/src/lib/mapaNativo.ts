@@ -64,8 +64,9 @@ export class CapasExplotacion {
     m.addLayer({ id: 'cat-linea', type: 'line', source: 'cat', paint: {
       'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffd866', '#ffffff'],
       'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.8],
-      'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3.2,
-        ['interpolate', ['linear'], ['zoom'], 14, 0.7, 17, 1.6]] } })
+      'line-width': ['interpolate', ['linear'], ['zoom'],
+        14, ['case', ['boolean', ['feature-state', 'hover'], false], 2.6, 0.7],
+        17, ['case', ['boolean', ['feature-state', 'hover'], false], 3.6, 1.6]] } })
     m.addLayer({ id: 'res-relleno', type: 'fill', source: 'res', paint: { 'fill-color': GRIS, 'fill-opacity': 0, 'fill-antialias': false } })
     m.addLayer({ id: 'zonas-relleno', type: 'fill', source: 'zonas', layout: { visibility: 'none' },
       paint: { 'fill-color': GRIS, 'fill-opacity': 0.9 } })
