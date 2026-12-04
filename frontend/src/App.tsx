@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MapView from './components/MapView'
 import FichaParcela from './components/FichaParcela'
 import SelectorCapas from './components/SelectorCapas'
-import PanelDiagnostico from './components/PanelDiagnostico'
-import { CAPAS_INICIO, CAPAS_RESULTADO, coloresCultivos, type Capas } from './lib/capas'
-import Seleccion from './components/Seleccion'
+import PanelAnalisis from './components/PanelAnalisis'
+import Explotacion from './components/Explotacion'
+import { coloresExplotacion } from './lib/capas'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
@@ -13,18 +13,18 @@ import { Acceso, BotonCuenta, Contador } from './components/Cuenta'
 import AnadirParcela from './components/AnadirParcela'
 import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
 import { sb, type ParcelaGuardada } from './lib/supabase'
-import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, fincaRapida, fincaPorReferencia, potencialRapido,
-  recintosEn, recintosRapido, serieVecinas, servidorActivo, type EstadoMotor } from './lib/api'
+import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, fincaPorReferencia, potencialRapido,
+  recintosEn, serieVecinas, catastroVista, catastroPunto, catastroReferencia, servidorActivo, type EstadoMotor } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
 import { RAMPA_BRECHA, gradiente, numero, rangoNdvi } from './lib/colors'
-import type { Analisis, Modo, Parcela, Potencial, RecintoMapa, Variable, VarPot } from './lib/types'
+import type { AlturaPot, Analisis, ColorPot, Modo, Parcela, ParcelaCat, Potencial, Variable } from './lib/types'
 
 const MAX_PARCELAS = 200
 
 const movil = () => window.innerWidth <= 860
 const margenVisor = () => movil()
   ? { top: 60, bottom: window.innerHeight * 0.5, left: 0, right: 0 }
-  : { top: 60, bottom: 0, left: 290, right: 400 }
+  : { top: 60, bottom: 0, left: 340, right: 440 }
 
 const REF_DEMO = { provincia: 28, municipio: 13, poligono: 11, parcela: 14, recinto: 2 }
 
@@ -118,7 +118,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const alMover = (b: [number, number, number, number], z: number) => {
     setZoom(z)
     ultimaVista.current = { b, z }
-    if (modoRef.current === 'potencial') { pedirRecintosPot(b, z); return }
+    if (modoRef.current === 'potencial') { pedirCatastro(b, z); return }
     if (MODO_DEMO || z < 15) { setRecintos([]); return }
     const id = ++pedidoRecintos.current
     recintosEn(b).then((r) => { if (id === pedidoRecintos.current) setRecintos(r) }).catch(() => {})
@@ -128,80 +128,81 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   // ---- modo potencial: motor rápido (todo precalculado por provincia en el servidor local)
   const [modo, setModoEstado] = useState<Modo>(MODO_INICIAL)
   const setModo = (m: Modo) => { modoRef.current = m; setModoEstado(m) }
-  const [seleccion, setSeleccion] = useState<Parcela[]>([])
+  // ---- Mi explotación: parcelas del Catastro elegidas y su análisis (motor precalculado)
+  const [explotacion, setExplotacion] = useState<ParcelaCat[]>([])
+  const [anadiendo, setAnadiendo] = useState(true)
   const [potencial, setPotencial] = useState<Potencial | null>(null)
-  const [varPot, setVarPot] = useState<VarPot>('brecha')
-  const [verZonas, setVerZonas] = useState(false)
-  const [recintosPot, setRecintosPot] = useState<RecintoMapa[]>([])
-  const [capas, setCapas] = useState<Capas>(CAPAS_INICIO)
+  const [colorPot, setColorPot] = useState<ColorPot>('cultivo')
+  const [alturaPot, setAlturaPot] = useState<AlturaPot>('actual')
+  const [catastro, setCatastro] = useState<ParcelaCat[]>([])
+  const [cargandoCat, setCargandoCat] = useState(false)
+  const cacheCat = useRef(new Map<string, ParcelaCat>())
   const [enfocar, setEnfocar] = useState<{ ref: string; n: number } | null>(null)
-  const cultivos = useMemo(() => {
-    const refs = new Set(seleccion.map((p) => p.referencia_texto))
-    return coloresCultivos(recintosPot.filter((r) => refs.has(r.ref)), potencial)
-  }, [recintosPot, potencial, seleccion])
-  useEffect(() => { setCapas(potencial ? CAPAS_RESULTADO : CAPAS_INICIO) }, [potencial])
+  const irA = (ref: string) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))
+  const cultivos = useMemo(() => coloresExplotacion(potencial), [potencial])
   const [motor, setMotor] = useState<EstadoMotor | null>(null)
   const ultimaVista = useRef<{ b: [number, number, number, number]; z: number } | null>(null)
   const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
   useEffect(() => { if (modo === 'potencial') estadoMotor().then(setMotor) }, [modo])
   const provinciasListas = motor?.provincias.filter((p) => p.lista) ?? []
 
-  const pedirRecintosPot = (b: [number, number, number, number], z: number) => {
-    if (z < 13) { setRecintosPot([]); return }
-    const id = ++pedidoRecintos.current
-    recintosRapido(b).then((r) => { if (id === pedidoRecintos.current) setRecintosPot(r) }).catch(() => {})
-  }
-  const cambiarModo = (m: Modo) => {
-    setModo(m)
-    if (m === 'potencial' && ultimaVista.current) pedirRecintosPot(ultimaVista.current.b, ultimaVista.current.z)
-  }
-  // Tocar el mapa añade la parcela SIGPAC entera (todos sus recintos); tocarla otra vez la quita
-  const alternarFinca = (ps: Parcela[], reemplazar = false) => {
-    if (!ps.length) {
-      setAviso(provinciasListas.length
-        ? `Ahí no hay ninguna parcela con cultivo en las provincias preparadas (${provinciasListas.map((x) => x.nombre).join(', ')}).`
-        : 'Aún no hay ninguna provincia preparada en el motor.')
-      return
+  // Parcelas del Catastro de la vista: se van acumulando (la primera vez en una zona tardan unos segundos)
+  const pedirCatastro = (b: [number, number, number, number], z: number) => {
+    if (z < 14.6) { setCatastro([]); return }
+    let [o, s_, e, n] = b
+    const lim = 0.0007
+    if ((e - o) * (n - s_) > lim) {
+      const cx = (o + e) / 2, cy = (s_ + n) / 2, f = Math.sqrt(lim / ((e - o) * (n - s_)))
+      o = cx - (cx - o) * f; e = cx + (e - cx) * f; s_ = cy - (cy - s_) * f; n = cy + (n - cy) * f
     }
-    const refs = new Set(ps.map((p) => p.referencia_texto))
-    const ya = !reemplazar && seleccion.some((q) => refs.has(q.referencia_texto))
-    const resto = reemplazar ? [] : seleccion.filter((q) => !refs.has(q.referencia_texto))
-    const nueva = ya ? resto : [...resto, ...ps]
-    if (nueva.length > MAX_PARCELAS) { setAviso(`Como máximo ${MAX_PARCELAS} recintos a la vez.`); return }
-    setSeleccion(nueva)
-    if (reemplazar) setEnfocar((e) => ({ ref: ps[0].referencia_texto, n: (e?.n ?? 0) + 1 }))
+    const id = ++pedidoRecintos.current
+    setCargandoCat(true)
+    catastroVista([o, s_, e, n]).then((r) => {
+      const m = cacheCat.current
+      for (const c of r) m.set(c.refcat, c)
+      if (m.size > 12000) { const quitar = [...m.keys()].slice(0, m.size - 12000); for (const k of quitar) m.delete(k) }
+      if (id === pedidoRecintos.current) setCatastro([...m.values()])
+    }).catch((err) => setAviso(`Catastro: ${(err as Error).message}`))
+      .finally(() => { if (id === pedidoRecintos.current) setCargandoCat(false) })
   }
-  // Cada cambio en la parcela se calcula al momento (todo está precalculado)
+  const cambiarParcela = (c: ParcelaCat | null, soloAnadir = false) => {
+    if (!c) { setAviso('Ahí no hay ninguna parcela del Catastro.'); return }
+    cacheCat.current.set(c.refcat, c)
+    setExplotacion((l) => {
+      if (l.some((q) => q.refcat === c.refcat)) return soloAnadir ? l : l.filter((q) => q.refcat !== c.refcat)
+      const recintos = l.reduce((a, q) => a + q.recintos.length, 0) + c.recintos.length
+      if (recintos > MAX_PARCELAS) { setAviso(`Como máximo ${MAX_PARCELAS} recintos SIGPAC a la vez.`); return l }
+      return [...l, c]
+    })
+    if (soloAnadir) irA(c.refcat)
+  }
+  const anadirSigpac = async (ref: Record<string, number>) => {
+    const rs = await fincaPorReferencia(ref)
+    const c0 = rs[0]?.centroide
+    if (!c0) { setAviso('Esa parcela SIGPAC no está en las provincias preparadas.'); return }
+    cambiarParcela(await catastroPunto(c0[0], c0[1]), true)
+  }
+  // Cada cambio en la explotación se analiza al momento (todo está precalculado)
+  const refsAnalisis = useMemo(() => explotacion.flatMap((c) => c.recintos), [explotacion])
+  const clave = refsAnalisis.join('|')
   useEffect(() => {
     if (modo !== 'potencial') return
-    if (!seleccion.length) { setPotencial(null); return }
-    const t = setTimeout(calcular, 120)
+    if (!refsAnalisis.length) { setPotencial(null); return }
+    const t = setTimeout(async () => {
+      setCargando(true)
+      try {
+        const r = await potencialRapido(refsAnalisis)
+        setPotencial(r)
+        lanzar(150, 1700)
+      } catch (e) {
+        setAviso(`No se pudo analizar: ${(e as Error).message}`)
+      } finally {
+        setCargando(false)
+      }
+    }, 250)
     return () => clearTimeout(t)
-  }, [seleccion])
-  const alternar = (p: Parcela | null) => {
-    if (!p) {
-      setAviso(provinciasListas.length
-        ? `Ahí no hay un recinto con cultivo en las provincias preparadas (${provinciasListas.map((x) => x.nombre).join(', ')}).`
-        : 'Aún no hay ninguna provincia preparada en el motor.')
-      return
-    }
-    const ya = seleccion.some((q) => q.referencia_texto === p.referencia_texto)
-    if (!ya && seleccion.length >= MAX_PARCELAS) { setAviso(`Como máximo ${MAX_PARCELAS} parcelas por consulta.`); return }
-    setPotencial(null)
-    setSeleccion(ya ? seleccion.filter((q) => q.referencia_texto !== p.referencia_texto) : [...seleccion, p])
-  }
-  const calcular = async () => {
-    setCargando(true)
-    try {
-      const r = await potencialRapido(seleccion.map((p) => p.referencia_texto))
-      setPotencial(r)
-      lanzar(200, 1600)
-    } catch (e) {
-      setAviso(`No se pudo calcular el potencial: ${(e as Error).message}`)
-    } finally {
-      setCargando(false)
-    }
-  }
+  }, [clave])
+  useEffect(() => { if (!explotacion.length) setAnadiendo(true) }, [explotacion.length])
 
   useEffect(() => {
     const ref = tomarPendiente()
@@ -281,37 +282,39 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         progreso={progreso} vista3d={vista3d} margen={margenVisor}
         onZoom={(z) => setCerca(z >= 16.9)}
         recintos={modo === 'vigor' && !analisis ? recintos : []} onMover={alMover}
-        recintosPot={modo === 'potencial' ? recintosPot : []}
-        seleccion={modo === 'potencial' ? seleccion.map((p) => p.referencia_texto) : []}
-        potencial={modo === 'potencial' ? potencial : null} capas={capas} cultivos={cultivos} enfocar={enfocar}
+        catastro={modo === 'potencial' ? catastro : []} explotacion={modo === 'potencial' ? explotacion : []} anadiendo={anadiendo}
+        potencial={modo === 'potencial' ? potencial : null} colorPot={colorPot} alturaPot={alturaPot} cultivos={cultivos} enfocar={enfocar}
         onClick={async (lon, lat) => {
           if (cargando) return
           if (modo === 'vigor') abrir(await parcelaPorPunto(lon, lat))
-          else if (zoom < 13) setAviso('Acerca el mapa para elegir parcelas.')
-          else alternarFinca(await fincaRapida(lon, lat))
+          else if (!anadiendo) return
+          else if (zoom < 14.6) setAviso('Acerca un poco más el mapa para elegir parcelas.')
+          else cambiarParcela(await catastroPunto(lon, lat))
         }} />
 
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => modo === 'potencial'
-          ? alternarFinca(await fincaPorReferencia(ref), true) : abrir(await parcelaPorReferencia(ref))} />
+          ? anadirSigpac(ref) : abrir(await parcelaPorReferencia(ref))} />
         <BotonAgrofriends />
-        <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
-          {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026'
-            : conexion === 'fallo' ? 'Sin conexión con el servidor' : 'Datos reales · Sentinel-2 y SIGPAC'}
-        </span>
+        {(MODO_DEMO || conexion === 'fallo') && (
+          <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
+            {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026' : 'Sin conexión con el servidor'}
+          </span>
+        )}
         <div className="barra__cuenta"><BotonCuenta onAgrofriends={() => { location.hash = 'agrofriends' }} /></div>
       </header>
 
       {modo === 'potencial' && (
         <>
-          <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} cultivos={cultivos}
-            onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }}
-            onEnfocar={(ref) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))} />
-          {potencial && progreso >= 1.35 && (
-            <PanelDiagnostico pot={potencial} capas={capas} setCapas={setCapas} cultivos={cultivos} recintos={recintosPot}
-              rango={rango} onEnfocar={(ref) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))} onCerrar={() => setPotencial(null)} />
+          <Explotacion lista={explotacion} potencial={potencial} cultivos={cultivos} anadiendo={anadiendo} setAnadiendo={setAnadiendo}
+            cargando={cargando} onQuitar={(c) => cambiarParcela(c)} onVaciar={() => setExplotacion([])} onEnfocar={irA}
+            onReferencia={async (r) => { const c = await catastroReferencia(r); if (c) cambiarParcela(c, true); return !!c }} />
+          {explotacion.length > 0 && (!potencial || progreso >= 1.2) && (
+            <PanelAnalisis pot={potencial} explotacion={explotacion} cultivos={cultivos} colorPot={colorPot} setColorPot={setColorPot}
+              alturaPot={alturaPot} setAlturaPot={setAlturaPot} rango={rango} onEnfocar={irA} />
           )}
+          {cargandoCat && <div className="cargando-cat panel" role="status"><span className="girando" />Cargando parcelas del Catastro…</div>}
           {motor && !provinciasListas.length && (
             <div className="aviso-motor panel" role="status">
               <b>El motor aún no tiene ninguna provincia preparada.</b>
@@ -319,15 +322,15 @@ function Visor({ onInicio }: { onInicio: () => void }) {
                 o <code>--todas</code> para toda España. Se hace una vez y después todo responde al instante.</p>
             </div>
           )}
-          {!seleccion.length && !cargando && provinciasListas.length > 0 && (
+          {!explotacion.length && provinciasListas.length > 0 && (
             <div className="pista panel">
               <Simbolo size={26} />
-              <span>{zoom < 13 ? `Acerca el mapa a una zona agrícola. Provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
-                : 'Toca tu parcela en el mapa. Se cogen todos sus recintos, aunque tengan cultivos distintos'}</span>
+              <span>{zoom < 14.6 ? `Acerca el mapa a tus parcelas. Provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
+                : 'Toca tus parcelas en el mapa para añadirlas. En gris, suelo urbano; en ocre, sin cultivo declarado en el SIGPAC'}</span>
             </div>
           )}
           {cargando && (
-            <div className="pista panel pista--escaneo"><span className="girando" /><span>Analizando tu parcela…</span></div>
+            <div className="pista panel pista--escaneo"><span className="girando" /><span>Analizando tu explotación…</span></div>
           )}
         </>
       )}

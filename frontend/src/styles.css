@@ -553,3 +553,92 @@ a { color: inherit; }
 }
 .seleccion__color { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .seleccion { max-height: calc(100% - 120px); }
+
+/* ================================================================ Mi explotación (escritorio) */
+.explotacion { position: absolute; z-index: 4; top: 76px; left: 14px; width: 318px; max-height: calc(100% - 100px);
+  display: flex; flex-direction: column; padding: 16px; gap: 10px; animation: entra .35s both; }
+.explotacion__cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.explotacion__cab h2, .analisis__cab h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; color: var(--pizarra); }
+.explotacion__cab .sutil { font-size: 13px; }
+.explotacion__anadir { width: 100%; justify-content: center; }
+.explotacion__modo { background: color-mix(in srgb, var(--oro) 14%, var(--arena-clara)); border: 1px dashed var(--oro-osc);
+  border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; }
+.explotacion__modo p { margin: 0; }
+.explotacion__ref { display: flex; gap: 6px; }
+.explotacion__ref input { flex: 1; min-width: 0; border: 1px solid var(--arena-borde); border-radius: 9px; padding: 7px 9px;
+  font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; background: #fff; color: var(--pizarra); }
+.explotacion__ref input::placeholder { font-family: Manrope, system-ui, sans-serif; text-transform: none; font-weight: 500; }
+.explotacion__error { color: var(--alerta); }
+.explotacion__lista { list-style: none; margin: 0 -6px; padding: 0 6px; overflow-y: auto; display: grid; gap: 6px; }
+.explotacion__lista li { display: grid; gap: 5px; padding: 9px 10px; border-radius: 12px; background: var(--arena-clara);
+  border: 1px solid transparent; cursor: pointer; transition: border-color .15s, background .15s; }
+.explotacion__lista li:hover { border-color: var(--arena-borde); background: #fff; }
+.explotacion__fila { display: flex; align-items: center; gap: 9px; }
+.explotacion__colores { display: grid; grid-template-columns: repeat(2, 7px); gap: 2px; flex: none; width: 16px; }
+.explotacion__colores i { width: 7px; height: 7px; border-radius: 2px; display: block; }
+.explotacion__colores i:only-child { width: 16px; height: 16px; border-radius: 4px; grid-column: span 2; }
+.explotacion__nombre { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.explotacion__nombre b { font-size: 14px; }
+.explotacion__nombre small { font: 500 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--tenue); }
+.explotacion__brecha { font-style: normal; font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 99px; color: #1d1d1d; }
+.explotacion__cultivos { color: var(--tenue); font-size: 12px; padding-left: 25px; }
+.explotacion__lista .insignia { justify-self: start; margin-left: 25px; }
+.insignia { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; line-height: 1.4; }
+.insignia--ok { background: color-mix(in srgb, var(--esmeralda) 14%, white); color: var(--esmeralda-osc); }
+.insignia--aviso { background: #f3e6c4; color: #7a5a12; }
+.insignia--gris { background: #e3e4e6; color: #4b5257; }
+
+.analisis { position: absolute; z-index: 4; top: 76px; right: 14px; bottom: 24px; width: 420px; display: flex; flex-direction: column;
+  overflow: hidden; animation: entra .4s both; }
+.analisis__cab { padding: 18px 20px 6px; display: grid; gap: 2px; }
+.analisis__cab .sutil { font-size: 13px; }
+.analisis__kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 20px 4px; }
+.analisis__kpis > div { background: var(--arena-clara); border-radius: 12px; padding: 10px 12px; display: grid; gap: 1px; }
+.analisis__kpis span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); }
+.analisis__kpis b { font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--pizarra); }
+.analisis__kpis small { font-size: 11.5px; color: var(--tenue); }
+.analisis__kpi-brecha { box-shadow: inset 0 -4px 0 var(--c); }
+.analisis__nota { margin: 8px 20px 0; padding: 8px 12px; border-radius: 10px; background: #f3e6c4; color: #6b4f10; font-size: 12.5px; }
+.analisis__mapa { margin: 12px 20px 4px; padding: 12px; border-radius: 14px; border: 1px solid var(--arena-borde); display: grid; gap: 10px; }
+.analisis__grupo { display: grid; grid-template-columns: 52px 1fr; align-items: start; gap: 8px; }
+.analisis__grupo > span { font-size: 12px; font-weight: 700; color: var(--tenue); padding-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { border: 1px solid var(--arena-borde); background: #fff; border-radius: 99px; padding: 4px 11px; font: 600 12.5px/1.4 Manrope, system-ui, sans-serif;
+  color: var(--pizarra-2); cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.chips button:hover { border-color: var(--esmeralda-clara); }
+.chips button.activo { background: var(--esmeralda); border-color: var(--esmeralda); color: #fff; }
+.analisis__leyenda ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; font-size: 12.5px; }
+.analisis__leyenda li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.analisis__leyenda li:last-child { grid-column: 1 / -1; color: var(--tenue); }
+.analisis__leyenda i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.analisis__rampa { display: grid; grid-template-columns: 1fr auto; gap: 3px 0; font-size: 11.5px; color: var(--tenue); }
+.analisis__rampa div { grid-column: 1 / -1; height: 10px; border-radius: 99px; }
+.analisis__pestanas { display: flex; gap: 4px; margin: 10px 20px 0; padding: 4px; background: var(--arena-clara); border-radius: 99px; }
+.analisis__pestanas button { flex: 1; border: 0; border-radius: 99px; padding: 7px; background: none; font: 700 13px/1.2 Manrope, system-ui, sans-serif;
+  color: var(--tenue); cursor: pointer; }
+.analisis__pestanas button.activo { background: #fff; color: var(--pizarra); box-shadow: 0 1px 4px rgba(27,42,47,.12); }
+.analisis__cuerpo { flex: 1; overflow-y: auto; padding: 10px 20px 16px; }
+.analisis__cultivos { display: grid; gap: 8px; }
+.analisis__cultivos article { border: 1px solid var(--arena-borde); border-radius: 12px; padding: 11px 12px; display: grid; gap: 8px; background: #fff; }
+.analisis__cultivos header { display: flex; align-items: center; gap: 8px; }
+.analisis__cultivos header i { width: 13px; height: 13px; border-radius: 3px; flex: none; }
+.analisis__cultivos header small { margin-left: auto; color: var(--tenue); font-size: 12px; }
+.analisis__barras { display: grid; grid-template-columns: 54px 1fr 38px; align-items: center; gap: 5px 8px; font-size: 12px; }
+.analisis__barras div { height: 8px; border-radius: 99px; background: rgba(27,42,47,.08); overflow: hidden; }
+.analisis__barras i { display: block; height: 100%; border-radius: 99px; }
+.analisis__barras em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.analisis__pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.analisis__pie small { font-size: 11.5px; }
+.analisis__tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.analisis__tabla th { text-align: left; color: var(--tenue); font-weight: 700; padding: 6px 6px; border-bottom: 1px solid var(--arena-borde); }
+.analisis__tabla td { padding: 8px 6px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.analisis__tabla td b { display: block; font-size: 13px; }
+.analisis__tabla td small { font: 500 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--tenue); }
+.analisis__tabla tbody tr { cursor: pointer; }
+.analisis__tabla tbody tr:hover { background: var(--arena-clara); }
+.cargando-cat { position: absolute; z-index: 4; top: 76px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+@media (max-width: 860px) {
+  .explotacion { top: auto; bottom: 0; left: 0; width: auto; right: 0; max-height: 40svh; border-radius: 20px 20px 0 0; }
+  .analisis { top: 70px; bottom: auto; max-height: 45svh; left: 8px; right: 8px; width: auto; }
+}

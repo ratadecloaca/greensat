@@ -189,3 +189,46 @@ def test_finca_junta_todos_los_recintos_de_la_parcela(tmp_path):
     assert [p["referencia_texto"] for p in r] == ["28:1:0:0:5:7:1", "28:1:0:0:5:7:2", "28:1:0:0:5:7:3"]
     assert len(finca_por_referencia(base, "28:1:0:0:5:7")) == 3
     assert finca_por_punto(base, 0.0, 0.0) == []
+
+
+def _gml(parcelas):
+    miembros = "".join(f"""<member><cp:CadastralParcel gml:id="ES.SDGC.CP.{ref}"><cp:areaValue uom="m2">{area}</cp:areaValue>
+<cp:geometry><gml:MultiSurface><gml:surfaceMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing>
+<gml:posList srsDimension="2">{' '.join(f'{x} {y}' for x, y in anillo)}</gml:posList></gml:LinearRing></gml:exterior>
+</gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember></gml:MultiSurface></cp:geometry>
+<cp:nationalCadastralReference>{ref}</cp:nationalCadastralReference></cp:CadastralParcel></member>""" for ref, area, anillo in parcelas)
+    return (f"""<?xml version="1.0" encoding="ISO-8859-1"?><FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2"
+xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" xmlns="http://www.opengis.net/wfs/2.0">{miembros}</FeatureCollection>""").encode("latin-1")
+
+
+def test_catastro_clasifica_urbano_declarado_y_sin_declarar(tmp_path):
+    from pyproj import Transformer
+    from shapely.geometry import box as caja
+    from greensat.motor.catastro import Catastro, parcela_punto, parcela_referencia, parcelas_vista, tipo
+
+    assert tipo("23035A00500109") == "rustica" and tipo("6907601VK4360N") == "urbana"
+    base = Base(tmp_path / "m.sqlite")
+    g = caja(-3.6000, 40.0000, -3.5995, 40.0004)
+    base.guardar_recintos([("28:1:0:0:5:7:1", 28, 1, 0, 0, 5, 7, 1, 101, "S", 1.0, g.wkb, *g.bounds[::2], *g.bounds[1::2])])
+    base.guardar_cultivos({101: "Olivar"})
+    tr = Transformer.from_crs(4326, 25830, always_xy=True)
+
+    def anillo(x0, y0, x1, y1):
+        return [tr.transform(x, y) for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]]
+
+    gml = _gml([("28001A00500007", 4000, anillo(-3.6002, 39.9998, -3.5993, 40.0006)),
+                ("28001A00500008", 3000, anillo(-3.5993, 39.9998, -3.5985, 40.0006)),
+                ("6907601VK4360N", 200, anillo(-3.5985, 39.9998, -3.5980, 40.0006))])
+    llamadas = []
+    cat = Catastro(tmp_path / "c.sqlite", descargar=lambda url: (llamadas.append(url), gml)[1])
+    fc = parcelas_vista(cat, base, -3.601, 39.999, -3.597, 40.001)
+    est = {f["properties"]["refcat"]: f["properties"] for f in fc["features"]}
+    assert est["28001A00500007"]["estado"] == "declarado" and est["28001A00500007"]["recintos"] == ["28:1:0:0:5:7:1"]
+    assert est["28001A00500007"]["cultivos"] == ["Olivar"]
+    assert est["28001A00500008"]["estado"] == "sin_declarar"
+    assert est["6907601VK4360N"]["estado"] == "urbano"
+    n = len(llamadas)
+    parcelas_vista(cat, base, -3.601, 39.999, -3.597, 40.001)
+    assert len(llamadas) == n  # segunda vez: de la caché
+    assert parcela_punto(cat, base, -3.5998, 40.0002)["properties"]["refcat"] == "28001A00500007"
+    assert parcela_referencia(cat, base, "28001a00500008")["properties"]["estado"] == "sin_declarar"

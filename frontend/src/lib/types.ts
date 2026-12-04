@@ -146,3 +146,13 @@ export type Modo = 'vigor' | 'potencial'
 
 /** Recinto de la capa del modo potencial, con su brecha precalculada */
 export interface RecintoMapa { ref: string; anillo: number[][]; producto: number; cultivo: string | null; brecha: number | null; pct: number | null }
+
+/** Parcela catastral de la vista, cruzada con el SIGPAC. */
+export type EstadoCat = 'urbano' | 'declarado' | 'sin_declarar'
+export interface ParcelaCat {
+  refcat: string; tipo: 'rustica' | 'urbana'; area_m2: number; estado: EstadoCat
+  cultivos: string[]; recintos: string[]; productos: number[]; centro: [number, number]
+  anillos: number[][][]
+}
+export type ColorPot = 'cultivo' | 'brecha' | 'zonas' | 'actual' | 'potencial'
+export type AlturaPot = 'actual' | 'potencial' | 'brecha' | 'plano'

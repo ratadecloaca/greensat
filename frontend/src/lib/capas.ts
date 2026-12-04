@@ -25,6 +25,10 @@ export const RAMPA_VERDE = (lo: number, hi: number): Stop[] => {
   return [[lo, '#f2f5d8'], [lo + d * 0.3, '#b9d77f'], [lo + d * 0.65, '#5f9e3c'], [hi, '#1e5a26']]
 }
 export const GRIS_SIN_MODELO: RGB = [170, 170, 170]
+/** Relleno de las parcelas del Catastro según el SIGPAC. */
+export const COLOR_ESTADO: Record<'urbano' | 'declarado' | 'sin_declarar', RGB> = {
+  urbano: [120, 124, 130], declarado: [255, 255, 255], sin_declarar: [214, 196, 150],
+}
 
 /** Paleta categórica para cultivos: tonos bien distintos entre sí y distintos de las rampas de brecha. */
 const PALETA = ['#3b7dd8', '#d94f8c', '#2fa39a', '#8e5bd1', '#e0a21b', '#5aa83b', '#c0392b', '#1f9ed1',
@@ -65,3 +69,31 @@ export function centroAnillo(an: number[][]): [number, number] {
   if (Math.abs(a) < 1e-14) return [an[0][0], an[0][1]]
   return [cx / (3 * a), cy / (3 * a)]
 }
+
+/** Colores de los cultivos de mi explotación: del que más superficie ocupa al que menos. */
+export function coloresExplotacion(pot: Potencial | null): Map<number, InfoCultivo> {
+  const sup = new Map<number, { nombre: string; n: number }>()
+  for (const g of pot?.grupos ?? []) {
+    if (g.producto == null) continue
+    const n = g.parcelas.reduce((a, i) => a + (pot!.parcelas[i].potencial.n_pixeles ?? 0), 0)
+    const x = sup.get(g.producto) ?? { nombre: g.cultivo_nombre || `Cultivo ${g.producto}`, n: 0 }
+    x.n += n
+    sup.set(g.producto, x)
+  }
+  const res = new Map<number, InfoCultivo>()
+  ;[...sup.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([prod, c], i) => res.set(prod, {
+    producto: prod, nombre: c.nombre.charAt(0).toUpperCase() + c.nombre.slice(1).toLowerCase(),
+    color: i < PALETA.length ? PALETA[i] : COLOR_OTROS, n: c.n,
+  }))
+  return res
+}
+
+export const ESTADO_SIGPAC: Record<'urbano' | 'declarado' | 'sin_declarar', { texto: string; clase: string }> = {
+  declarado: { texto: 'Cultivo declarado en SIGPAC', clase: 'insignia--ok' },
+  sin_declarar: { texto: 'Sin cultivo declarado en SIGPAC', clase: 'insignia--aviso' },
+  urbano: { texto: 'Suelo urbano', clase: 'insignia--gris' },
+}
+
+/** «Pol. 5 · Parc. 109» a partir de una referencia catastral rústica. */
+export const nombreCat = (refcat: string, tipo: string) =>
+  tipo === 'rustica' ? `Pol. ${Number(refcat.slice(6, 9))} · Parc. ${Number(refcat.slice(9, 14))}` : 'Parcela urbana'

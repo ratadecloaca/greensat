@@ -1,4 +1,4 @@
-import type { Analisis, Parcela, Potencial, RecintoMapa } from './types'
+import type { ParcelaCat, Analisis, Parcela, Potencial, RecintoMapa } from './types'
 
 // Sin VITE_API_URL la web funciona en MODO DEMOSTRACIÓN con datos simulados
 // (generados por backend/greensat/demo.py sobre un recinto real de Aranjuez).
@@ -141,6 +141,24 @@ export async function estadoMotor(): Promise<EstadoMotor | null> {
 export async function parcelaRapida(lon: number, lat: number): Promise<Parcela | null> {
   if (MODO_DEMO) return null
   return pedir<Parcela>(`/api/rapido/parcela/punto?lon=${lon}&lat=${lat}`).catch(() => null)
+}
+
+/** Parcelas del Catastro de la vista (la primera vez en una zona tarda unos segundos: se guardan en caché). */
+type FeatCat = { geometry: { type: string; coordinates: any }; properties: Omit<ParcelaCat, 'anillos'> }
+const aCat = (f: FeatCat): ParcelaCat => ({
+  ...f.properties,
+  anillos: f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.coordinates.map((p: any) => p[0]),
+})
+export async function catastroVista(b: [number, number, number, number]): Promise<ParcelaCat[]> {
+  const [oeste, sur, este, norte] = b
+  const r = await pedir<{ features: FeatCat[] }>(`/api/rapido/catastro?oeste=${oeste}&sur=${sur}&este=${este}&norte=${norte}`)
+  return r.features.map(aCat)
+}
+export async function catastroPunto(lon: number, lat: number): Promise<ParcelaCat | null> {
+  return pedir<FeatCat>(`/api/rapido/catastro/punto?lon=${lon}&lat=${lat}`).then(aCat).catch(() => null)
+}
+export async function catastroReferencia(refcat: string): Promise<ParcelaCat | null> {
+  return pedir<FeatCat>(`/api/rapido/catastro/referencia?refcat=${encodeURIComponent(refcat)}`).then(aCat).catch(() => null)
 }
 
 /** Mi parcela: todos los recintos de la parcela SIGPAC que hay en el punto (pueden ser de cultivos distintos). */

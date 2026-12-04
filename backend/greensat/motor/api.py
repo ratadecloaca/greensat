@@ -17,6 +17,13 @@ def base() -> Base:
     return Base()
 
 
+@lru_cache
+def catastro():
+    from .catastro import Catastro
+
+    return Catastro()
+
+
 class PotencialPeticion(BaseModel):
     refs: list[str] = Field(..., min_length=1, max_length=200,
                             description="Referencias SIGPAC 'prov:mun:agr:zona:pol:parc:rec'")
@@ -38,6 +45,39 @@ def parcela_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Qu
     if p is None:
         raise HTTPException(404, "No hay ningún recinto con cultivo declarado en ese punto "
                                  "(o su provincia aún no está preparada)")
+    return p
+
+
+@router.get("/catastro")
+def catastro_vista(oeste: float, sur: float, este: float, norte: float):
+    """Todas las parcelas catastrales de la vista, marcadas según el SIGPAC (urbano / declarado / sin declarar)."""
+    from .catastro import parcelas_vista
+
+    if (este - oeste) * (norte - sur) > 0.0008:
+        raise HTTPException(400, "Zona demasiado grande: acerca más el mapa")
+    try:
+        return parcelas_vista(catastro(), base(), oeste, sur, este, norte)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"El Catastro no responde ahora mismo ({type(e).__name__}). Prueba de nuevo.") from e
+
+
+@router.get("/catastro/punto")
+def catastro_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Query(..., ge=27.5, le=44)):
+    from .catastro import parcela_punto
+
+    p = parcela_punto(catastro(), base(), lon, lat)
+    if p is None:
+        raise HTTPException(404, "No hay ninguna parcela catastral en ese punto")
+    return p
+
+
+@router.get("/catastro/referencia")
+def catastro_referencia(refcat: str = Query(..., min_length=14, max_length=20)):
+    from .catastro import parcela_referencia
+
+    p = parcela_referencia(catastro(), base(), refcat)
+    if p is None:
+        raise HTTPException(404, "El Catastro no tiene ninguna parcela con esa referencia")
     return p
 
 
