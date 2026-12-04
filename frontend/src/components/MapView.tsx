@@ -224,15 +224,12 @@ export default function MapView(props: Props) {
     // ---- modo potencial: capas como en el Experience Builder (se encienden y apagan desde el panel)
     if (recintosPot?.length) {
       const conPot = !!potencial
+      // El resto de parcelas solo se ve como linde (se iluminan al pasar el ratón); la tuya, por cultivo
       const colorRecinto = (d: RecintoMapa): any => {
-        const elegido = elegidos.has(d.ref)
-        if (conPot && elegido && estadoParcela.get(d.ref) && estadoParcela.get(d.ref) !== 'ok') return [...GRIS_SIN_MODELO, 200]
-        if (capas.cultivos) {
-          const c = cultivos?.get(d.producto)?.color ?? [150, 150, 150]
-          return [...c, elegido ? 215 : conPot ? 70 : 150]
-        }
-        if (capas.zonas && !conPot) return d.brecha == null ? [...GRIS_SIN_MODELO, 150] : [...color(RAMPA_ZONAS, d.brecha), 200]
-        return [255, 255, 255, elegido ? 60 : 18]
+        if (!elegidos.has(d.ref)) return [255, 255, 255, 10]
+        if (conPot && estadoParcela.get(d.ref) && estadoParcela.get(d.ref) !== 'ok') return [...GRIS_SIN_MODELO, 200]
+        if (capas.cultivos) return [...(cultivos?.get(d.producto)?.color ?? [150, 150, 150]), 215]
+        return [255, 255, 255, 40]
       }
       layers.push(new SolidPolygonLayer<RecintoMapa>({
         id: 'recintos-pot', parameters: PLANO, data: recintosPot, getPolygon: (d) => d.anillo as any, pickable: true,
@@ -241,7 +238,7 @@ export default function MapView(props: Props) {
       }))
       layers.push(new PathLayer<RecintoMapa>({
         id: 'recintos-pot-borde', parameters: PLANO, data: recintosPot, getPath: (d) => d.anillo as any,
-        getColor: [70, 70, 70, 150], getWidth: 0.8, widthUnits: 'pixels',
+        getColor: [255, 250, 235, 110], getWidth: 0.8, widthUnits: 'pixels',
       }))
     }
     if (potencial && listaPot.length) {

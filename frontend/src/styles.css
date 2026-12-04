@@ -551,3 +551,5 @@ a { color: inherit; }
 @media (max-width: 860px) {
   .diag { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 55svh; border-radius: 22px 22px 0 0; }
 }
+.seleccion__color { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.seleccion { max-height: calc(100% - 120px); }

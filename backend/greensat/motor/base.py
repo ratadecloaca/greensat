@@ -163,6 +163,20 @@ class Base:
         with self.con() as c:
             return c.execute("SELECT * FROM recintos WHERE ref=?", (ref,)).fetchone()
 
+    def recintos_de_parcela(self, fila: tuple, margen: float = 0.02) -> list[tuple]:
+        """Todos los recintos de la misma parcela SIGPAC (prov, mun, agr, zona, pol, parc) que un recinto dado.
+        Busca en el índice espacial alrededor del recinto (una parcela no mide más de ~2 km)."""
+        from shapely import wkb
+
+        minx, miny, maxx, maxy = wkb.loads(fila[12]).bounds
+        with self.con() as c:
+            return c.execute(
+                "SELECT r.* FROM recintos_rt t JOIN recintos r ON r.id = t.id "
+                "WHERE t.maxx >= ? AND t.minx <= ? AND t.maxy >= ? AND t.miny <= ? "
+                "AND r.provincia=? AND r.municipio=? AND r.agregado=? AND r.zona=? AND r.poligono=? AND r.parcela=? "
+                "ORDER BY r.recinto",
+                (minx - margen, maxx + margen, miny - margen, maxy + margen, *fila[2:8])).fetchall()
+
     def recintos_provincia(self, provincia: int) -> list[tuple]:
         with self.con() as c:
             return c.execute("SELECT id, producto, geom FROM recintos WHERE provincia=?", (provincia,)).fetchall()

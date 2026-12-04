@@ -41,6 +41,28 @@ def parcela_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Qu
     return p
 
 
+@router.get("/finca/punto")
+def finca_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Query(..., ge=27.5, le=44)):
+    """Todos los recintos de la parcela SIGPAC que hay en el punto."""
+    from .consulta import finca_por_punto as f
+
+    r = f(base(), lon, lat)
+    if not r:
+        raise HTTPException(404, "No hay ninguna parcela con cultivo declarado en ese punto "
+                                 "(o su provincia aún no está preparada)")
+    return r
+
+
+@router.get("/finca/referencia")
+def finca_por_referencia(ref: str):
+    from .consulta import finca_por_referencia as f
+
+    r = f(base(), ref)
+    if not r:
+        raise HTTPException(404, "Esa parcela no está en la base (o su provincia aún no está preparada)")
+    return r
+
+
 @router.get("/parcela/referencia")
 def parcela_por_referencia(ref: str):
     from .consulta import parcela_por_referencia as f

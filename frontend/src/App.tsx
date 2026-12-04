@@ -13,7 +13,7 @@ import { Acceso, BotonCuenta, Contador } from './components/Cuenta'
 import AnadirParcela from './components/AnadirParcela'
 import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
 import { sb, type ParcelaGuardada } from './lib/supabase'
-import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, parcelaRapida, potencialRapido,
+import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, fincaRapida, fincaPorReferencia, potencialRapido,
   recintosEn, recintosRapido, serieVecinas, servidorActivo, type EstadoMotor } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
 import { RAMPA_BRECHA, gradiente, numero, rangoNdvi } from './lib/colors'
@@ -110,7 +110,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const [recintos, setRecintos] = useState<{ ref: string; anillo: number[][] }[]>([])
   const [zoom, setZoom] = useState(15.6)
   const pedidoRecintos = useRef(0)
-  const modoRef = useRef<Modo>('vigor')
+  // GreenSat abre directamente el diagnóstico de tu parcela (el flujo del trabajo de SIG).
+  // El modo «vigor» antiguo solo queda para la demostración sin servidor.
+  const MODO_INICIAL: Modo = MODO_DEMO ? 'vigor' : 'potencial'
+  const modoRef = useRef<Modo>(MODO_INICIAL)
   useEffect(() => { servidorActivo().then((ok) => setConexion(ok ? 'ok' : 'fallo')) }, [])
   const alMover = (b: [number, number, number, number], z: number) => {
     setZoom(z)
@@ -123,7 +126,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const { progreso, lanzar } = useEscaneo()
 
   // ---- modo potencial: motor rápido (todo precalculado por provincia en el servidor local)
-  const [modo, setModoEstado] = useState<Modo>('vigor')
+  const [modo, setModoEstado] = useState<Modo>(MODO_INICIAL)
   const setModo = (m: Modo) => { modoRef.current = m; setModoEstado(m) }
   const [seleccion, setSeleccion] = useState<Parcela[]>([])
   const [potencial, setPotencial] = useState<Potencial | null>(null)
@@ -132,7 +135,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const [recintosPot, setRecintosPot] = useState<RecintoMapa[]>([])
   const [capas, setCapas] = useState<Capas>(CAPAS_INICIO)
   const [enfocar, setEnfocar] = useState<{ ref: string; n: number } | null>(null)
-  const cultivos = useMemo(() => coloresCultivos(recintosPot, potencial), [recintosPot, potencial])
+  const cultivos = useMemo(() => {
+    const refs = new Set(seleccion.map((p) => p.referencia_texto))
+    return coloresCultivos(recintosPot.filter((r) => refs.has(r.ref)), potencial)
+  }, [recintosPot, potencial, seleccion])
   useEffect(() => { setCapas(potencial ? CAPAS_RESULTADO : CAPAS_INICIO) }, [potencial])
   const [motor, setMotor] = useState<EstadoMotor | null>(null)
   const ultimaVista = useRef<{ b: [number, number, number, number]; z: number } | null>(null)
@@ -149,6 +155,29 @@ function Visor({ onInicio }: { onInicio: () => void }) {
     setModo(m)
     if (m === 'potencial' && ultimaVista.current) pedirRecintosPot(ultimaVista.current.b, ultimaVista.current.z)
   }
+  // Tocar el mapa añade la parcela SIGPAC entera (todos sus recintos); tocarla otra vez la quita
+  const alternarFinca = (ps: Parcela[], reemplazar = false) => {
+    if (!ps.length) {
+      setAviso(provinciasListas.length
+        ? `Ahí no hay ninguna parcela con cultivo en las provincias preparadas (${provinciasListas.map((x) => x.nombre).join(', ')}).`
+        : 'Aún no hay ninguna provincia preparada en el motor.')
+      return
+    }
+    const refs = new Set(ps.map((p) => p.referencia_texto))
+    const ya = !reemplazar && seleccion.some((q) => refs.has(q.referencia_texto))
+    const resto = reemplazar ? [] : seleccion.filter((q) => !refs.has(q.referencia_texto))
+    const nueva = ya ? resto : [...resto, ...ps]
+    if (nueva.length > MAX_PARCELAS) { setAviso(`Como máximo ${MAX_PARCELAS} recintos a la vez.`); return }
+    setSeleccion(nueva)
+    if (reemplazar) setEnfocar((e) => ({ ref: ps[0].referencia_texto, n: (e?.n ?? 0) + 1 }))
+  }
+  // Cada cambio en la parcela se calcula al momento (todo está precalculado)
+  useEffect(() => {
+    if (modo !== 'potencial') return
+    if (!seleccion.length) { setPotencial(null); return }
+    const t = setTimeout(calcular, 120)
+    return () => clearTimeout(t)
+  }, [seleccion])
   const alternar = (p: Parcela | null) => {
     if (!p) {
       setAviso(provinciasListas.length
@@ -259,20 +288,13 @@ function Visor({ onInicio }: { onInicio: () => void }) {
           if (cargando) return
           if (modo === 'vigor') abrir(await parcelaPorPunto(lon, lat))
           else if (zoom < 13) setAviso('Acerca el mapa para elegir parcelas.')
-          else alternar(await parcelaRapida(lon, lat))
+          else alternarFinca(await fincaRapida(lon, lat))
         }} />
 
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
-        {!MODO_DEMO && (
-          <div className="segmentado segmentado--barra" role="radiogroup" aria-label="Modo">
-            <button role="radio" aria-checked={modo === 'vigor'} className={modo === 'vigor' ? 'activo' : ''}
-              onClick={() => cambiarModo('vigor')}>Mi parcela</button>
-            <button role="radio" aria-checked={modo === 'potencial'} className={modo === 'potencial' ? 'activo' : ''}
-              onClick={() => cambiarModo('potencial')}>Potencial</button>
-          </div>
-        )}
-        <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
+        <Buscador inicial={REF_DEMO} onBuscar={async (ref) => modo === 'potencial'
+          ? alternarFinca(await fincaPorReferencia(ref), true) : abrir(await parcelaPorReferencia(ref))} />
         <BotonAgrofriends />
         <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
           {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026'
@@ -283,9 +305,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
 
       {modo === 'potencial' && (
         <>
-          <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} maximo={MAX_PARCELAS}
-            onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }} onCalcular={calcular} />
-          {(progreso >= 1.35 || !potencial) && (
+          <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} cultivos={cultivos}
+            onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }}
+            onEnfocar={(ref) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))} />
+          {potencial && progreso >= 1.35 && (
             <PanelDiagnostico pot={potencial} capas={capas} setCapas={setCapas} cultivos={cultivos} recintos={recintosPot}
               rango={rango} onEnfocar={(ref) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))} onCerrar={() => setPotencial(null)} />
           )}
@@ -300,11 +323,11 @@ function Visor({ onInicio }: { onInicio: () => void }) {
             <div className="pista panel">
               <Simbolo size={26} />
               <span>{zoom < 13 ? `Acerca el mapa a una zona agrícola. Provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
-                : 'Toca las parcelas que quieras: cada color es un cultivo distinto'}</span>
+                : 'Toca tu parcela en el mapa. Se cogen todos sus recintos, aunque tengan cultivos distintos'}</span>
             </div>
           )}
           {cargando && (
-            <div className="pista panel pista--escaneo"><span className="girando" /><span>Aplicando la red a {seleccion.length} parcelas…</span></div>
+            <div className="pista panel pista--escaneo"><span className="girando" /><span>Analizando tu parcela…</span></div>
           )}
         </>
       )}

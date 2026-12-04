@@ -143,6 +143,17 @@ export async function parcelaRapida(lon: number, lat: number): Promise<Parcela |
   return pedir<Parcela>(`/api/rapido/parcela/punto?lon=${lon}&lat=${lat}`).catch(() => null)
 }
 
+/** Mi parcela: todos los recintos de la parcela SIGPAC que hay en el punto (pueden ser de cultivos distintos). */
+export async function fincaRapida(lon: number, lat: number): Promise<Parcela[]> {
+  if (MODO_DEMO) return []
+  return pedir<Parcela[]>(`/api/rapido/finca/punto?lon=${lon}&lat=${lat}`).catch(() => [])
+}
+
+export async function fincaPorReferencia(ref: Record<string, number>): Promise<Parcela[]> {
+  const t = [ref.provincia, ref.municipio, ref.agregado ?? 0, ref.zona ?? 0, ref.poligono, ref.parcela].join(':')
+  return pedir<Parcela[]>(`/api/rapido/finca/referencia?ref=${encodeURIComponent(t)}`).catch(() => [])
+}
+
 /** Recintos de la vista con su brecha precalculada, para pintar el mapa. */
 export async function recintosRapido(b: [number, number, number, number]): Promise<RecintoMapa[]> {
   if (MODO_DEMO) return []

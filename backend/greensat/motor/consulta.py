@@ -60,6 +60,31 @@ def parcela_por_punto(base: Base, lon: float, lat: float) -> dict | None:
     return None
 
 
+def finca_por_punto(base: Base, lon: float, lat: float) -> list[dict]:
+    """La parcela SIGPAC completa que hay en el punto: todos sus recintos, sean del cultivo que sean."""
+    p = Point(lon, lat)
+    for fila in base.recintos_en(lon, lat, lon, lat):
+        if wkb.loads(fila[12]).contains(p):
+            cult = base.nombres_cultivos()
+            return [_parcela(f, cult) for f in base.recintos_de_parcela(fila)]
+    return []
+
+
+def finca_por_referencia(base: Base, ref: str) -> list[dict]:
+    """Parcela por referencia 'prov:mun:agr:zona:pol:parc' (o la de un recinto concreto)."""
+    partes = ref.split(":")
+    if len(partes) == 7:
+        f = base.recinto(ref)
+    else:
+        with base.con() as c:
+            f = c.execute("SELECT * FROM recintos WHERE provincia=? AND municipio=? AND agregado=? AND zona=? "
+                          "AND poligono=? AND parcela=? LIMIT 1", [int(x) for x in partes[:6]]).fetchone()
+    if not f:
+        return []
+    cult = base.nombres_cultivos()
+    return [_parcela(x, cult) for x in base.recintos_de_parcela(f)]
+
+
 def parcela_por_referencia(base: Base, ref: str) -> dict | None:
     f = base.recinto(ref)
     return _parcela(f, base.nombres_cultivos()) if f else None

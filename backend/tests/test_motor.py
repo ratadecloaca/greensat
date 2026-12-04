@@ -170,3 +170,22 @@ def test_subida_a_supabase(base_lista, monkeypatch):
             {**x, "meta": x["meta"]} for x in modelos]))
         assert nube.bajar_modelos(otra, log=lambda *_: None) == 2
     assert otra.modelo(PROV, 101)["validacion"]["cobertura"] > 0.8
+
+
+def test_finca_junta_todos_los_recintos_de_la_parcela(tmp_path):
+    from shapely.geometry import box as caja
+    from greensat.motor.consulta import finca_por_punto, finca_por_referencia
+
+    base = Base(tmp_path / "f.sqlite")
+    filas = []
+    for rec, (x0, prod) in enumerate([(-3.600, 101), (-3.599, 62), (-3.598, 101)], start=1):
+        g = caja(x0, 40.0, x0 + 0.001, 40.001)
+        filas.append((f"28:1:0:0:5:7:{rec}", 28, 1, 0, 0, 5, 7, rec, prod, "S", 1.0, g.wkb, *g.bounds[::2], *g.bounds[1::2]))
+    g = caja(-3.597, 40.0, -3.596, 40.001)  # vecina: otra parcela
+    filas.append(("28:1:0:0:5:8:1", 28, 1, 0, 0, 5, 8, 1, 62, "S", 1.0, g.wkb, *g.bounds[::2], *g.bounds[1::2]))
+    base.guardar_recintos(filas)
+    base.guardar_cultivos({101: "Olivar", 62: "Cebada"})
+    r = finca_por_punto(base, -3.5985, 40.0005)
+    assert [p["referencia_texto"] for p in r] == ["28:1:0:0:5:7:1", "28:1:0:0:5:7:2", "28:1:0:0:5:7:3"]
+    assert len(finca_por_referencia(base, "28:1:0:0:5:7")) == 3
+    assert finca_por_punto(base, 0.0, 0.0) == []
