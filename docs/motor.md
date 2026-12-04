@@ -26,6 +26,11 @@ Sin PyTorch se entrena la misma red con NumPy.
 | 3 · modelos | Una red por cultivo con la arquitectura de `RedNeuronal.pyt` (8 neuronas tanh, pinball τ = 0,90), entrenada con píxeles del núcleo de los recintos repartidos por toda la provincia. Validación 80/20 con cobertura global y por tramos | `RedNeuronal.pyt` · *Por cultivo* |
 | 4 · resultados | NDVI medio, potencial y brecha de **todos** los recintos de la provincia, para pintar el mapa | *Predecir* |
 
+**Actualización anual** (una vez al año, después del 15 de septiembre): `Precalcular.bat --todas --anual`.
+Rehace cada provincia con la nueva campaña PAC y el nuevo verano (nuevos recintos, teselas, redes y
+resultados); las que ya están al día se saltan. Las teselas de cada campaña van en su carpeta
+(`datos_motor/teselas/<año>/`) y las de años anteriores se pueden borrar después.
+
 Cada paso se guarda al terminar: si se corta, al relanzar sigue por donde iba. Mientras trabaja,
 Windows no entra en reposo.
 

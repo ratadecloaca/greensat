@@ -102,6 +102,18 @@ class Base:
             for p in orden[orden.index(desde):]:
                 c.execute("DELETE FROM estado WHERE provincia=? AND paso=?", (provincia, p))
 
+    def borrar_provincia(self, provincia: int) -> None:
+        """Vacía todo lo de una provincia (actualización anual: nueva campaña PAC y nuevo verano).
+        Los ficheros de teselas viejos se quedan en su carpeta de campaña y se pueden borrar a mano."""
+        with self._lock, self.con() as c:
+            c.execute("DELETE FROM recintos_rt WHERE id IN (SELECT id FROM recintos WHERE provincia=?)", (provincia,))
+            c.execute("DELETE FROM recintos WHERE provincia=?", (provincia,))
+            c.execute("DELETE FROM teselas_rt WHERE id IN (SELECT id FROM teselas WHERE provincia=?)", (provincia,))
+            c.execute("DELETE FROM teselas WHERE provincia=?", (provincia,))
+            c.execute("DELETE FROM modelos WHERE provincia=?", (provincia,))
+            c.execute("DELETE FROM resultados WHERE provincia=?", (provincia,))
+            c.execute("DELETE FROM estado WHERE provincia=?", (provincia,))
+
     def estado(self) -> dict[int, dict[str, Any]]:
         with self.con() as c:
             filas = c.execute("SELECT provincia, paso, fecha, info FROM estado").fetchall()

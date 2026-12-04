@@ -137,7 +137,8 @@ def descargar(provincia: int, epsg: int, base: Base, log: Callable[[str], Any] =
     bboxes = [wkb.loads(g).bounds for _, _, g in base.recintos_provincia(provincia)]
     claves = sorted(claves_teselas(bboxes, epsg))
     hechas = {Path(t[7]).name for t in base.teselas_provincia(provincia)}
-    dir_prov = carpeta() / "teselas" / f"{provincia:02d}"
+    # Una carpeta por campaña: al actualizar el año siguiente no se reutilizan teselas viejas
+    dir_prov = carpeta() / "teselas" / str(ultimo_verano()) / f"{provincia:02d}"
     pendientes = [(i, j) for i, j in claves if f"{epsg}_{i}_{j}.tif" not in hechas]
     log(f"   {len(claves)} teselas de 8 km con cultivos · faltan {len(pendientes)}")
     vuelta = Transformer.from_crs(epsg, 4326, always_xy=True)

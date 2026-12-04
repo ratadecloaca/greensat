@@ -124,3 +124,19 @@ def test_capa_de_recintos(base_lista):
     fc = consulta.recintos_mapa(base_lista, -180, -90, 180, 90)
     assert len(fc["features"]) == 144
     assert all(f["properties"]["brecha"] is not None for f in fc["features"])
+
+
+def test_actualizacion_anual_rehace_la_provincia(base_lista, monkeypatch):
+    base_lista.marcar(PROV, "recintos", {"recintos": 144})
+    base_lista.marcar(PROV, "teselas", {"verano": 2025})
+    llamados = []
+    for paso in pc.PASOS:
+        monkeypatch.setitem(pc.FUNCIONES, paso, lambda b, p, paso=paso: llamados.append(paso) or {})
+    monkeypatch.setattr("greensat.motor.teselas.ultimo_verano", lambda hoy=None: 2026)
+    pc.preparar(PROV, base_lista, anual=True)
+    assert llamados == pc.PASOS                       # todo de nuevo
+    assert base_lista.recintos_provincia(PROV) == []  # campaña anterior borrada
+    assert base_lista.hecho(PROV, "teselas")["verano"] == 2026
+    llamados.clear()
+    pc.preparar(PROV, base_lista, anual=True)         # ya al día: no repite nada
+    assert llamados == []

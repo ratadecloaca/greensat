@@ -4,6 +4,11 @@
     python -m greensat.motor.precalcular --todas          # toda España (deja el PC varias horas)
     python -m greensat.motor.precalcular --estado         # qué está hecho
     python -m greensat.motor.precalcular 28 --rehacer modelos   # repetir desde un paso
+    python -m greensat.motor.precalcular --todas --anual        # ACTUALIZACIÓN ANUAL (después del verano)
+
+Actualización anual (``--anual``): una provincia cuyos datos son de un verano anterior se vuelve a
+preparar entera (recintos de la nueva campaña PAC, teselas con el nuevo verano, redes y resultados).
+Las provincias ya al día se saltan, así que se puede relanzar las veces que haga falta.
 
 Cada paso se guarda al terminar: si se corta (apagón, reposo), al relanzar sigue donde iba.
 Mientras trabaja, Windows no entra en reposo.
@@ -185,9 +190,19 @@ def paso_resultados(base: Base, provincia: int) -> dict:
 FUNCIONES = {"recintos": paso_recintos, "teselas": paso_teselas, "modelos": paso_modelos, "resultados": paso_resultados}
 
 
-def preparar(provincia: int, base: Base, rehacer: str | None = None) -> None:
+def campana(base: Base, provincia: int) -> int | None:
+    h = base.hecho(provincia, "teselas")
+    return h.get("verano") if h else None
+
+
+def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool = False) -> None:
+    from .teselas import ultimo_verano
+
     t0 = time.time()
     log(f"===== {provincia} · {nombre(provincia)} =====")
+    if anual and base.hecho(provincia, "recintos") and campana(base, provincia) != ultimo_verano():
+        log(f"Actualización anual: datos del verano {campana(base, provincia)} → {ultimo_verano()}. Se rehace todo.")
+        base.borrar_provincia(provincia)
     if rehacer:
         base.desmarcar(provincia, rehacer)
     for paso in PASOS:
@@ -201,6 +216,8 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None) -> None:
         if paso == "teselas" and info.get("errores"):
             log(f"{paso}: {info['errores']} teselas con error; relanza para reintentarlas")
             return
+        if paso == "teselas":
+            info["verano"] = ultimo_verano()
         base.marcar(provincia, paso, info | {"segundos": round(time.time() - t1)})
         log(f"{paso}: hecho en {(time.time() - t1) / 60:.1f} min · {info}")
     log(f"===== {nombre(provincia)} lista en {(time.time() - t0) / 60:.1f} min =====")
@@ -212,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--todas", action="store_true")
     ap.add_argument("--estado", action="store_true")
     ap.add_argument("--rehacer", choices=PASOS, help="repetir desde este paso")
+    ap.add_argument("--anual", action="store_true", help="actualizar las provincias con datos de un verano anterior")
     a = ap.parse_args(argv)
 
     base = Base()
@@ -221,7 +239,8 @@ def main(argv: list[str] | None = None) -> int:
             pasos = est.get(prov, {})
             if pasos:
                 marcas = " ".join(("✔" if p in pasos else "·") + p for p in PASOS)
-                log(f"{prov:>2} {nombre(prov):<24} {marcas}")
+                verano = pasos.get("teselas", {}).get("verano", "?")
+                log(f"{prov:>2} {nombre(prov):<24} {marcas}  · verano {verano}")
         log(f"Modelos: {len(base.modelos())}")
         return 0
     provincias = sorted(PROVINCIAS) if a.todas else a.provincias
@@ -244,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
             log(f"Provincia {prov} desconocida")
             continue
         try:
-            preparar(prov, base, a.rehacer)
+            preparar(prov, base, a.rehacer, a.anual)
         except KeyboardInterrupt:
             raise
         except Exception as e:  # una provincia que falla no para las demás
