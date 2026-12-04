@@ -18,6 +18,28 @@ for (const f of ['_updateElevation', '_elevateCameraIfInsideTerrain']) {
   }
 }
 
+/** Hace que un fallo en una tarea del bucle de dibujo no congele el mapa (MapLibre 4.7 no libera la cola). */
+export function blindarBucle(m: maplibregl.Map) {
+  const cola = (m as any)._renderTaskQueue
+  if (!cola || cola.__blindada) return
+  cola.run = function (t = 0) {
+    if (this._currentlyRunning) return
+    const q = this._currentlyRunning = this._queue
+    this._queue = []
+    try {
+      for (const tarea of q) {
+        if (tarea.cancelled) continue
+        try { tarea.callback(t) } catch (e) { console.warn('[mapa] tarea fallida', e) }
+        if (this._cleared) break
+      }
+    } finally {
+      this._cleared = false
+      this._currentlyRunning = false
+    }
+  }
+  cola.__blindada = true
+}
+
 /**
  * Capas nativas de MapLibre para «Mi explotación». Al ser nativas se apoyan sobre el relieve 3D
  * (como la escena del Experience Builder): parcelas del Catastro, resultado píxel a píxel y zonas.

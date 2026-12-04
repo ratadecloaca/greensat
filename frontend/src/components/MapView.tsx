@@ -7,7 +7,7 @@ import type { Analisis, ColorPot, Parcela, ParcelaCat, Pixel, PixelPot, Potencia
 import { VARIABLES, color, rangoNdvi } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
 import { type InfoCultivo } from '../lib/capas'
-import { CapasExplotacion } from '../lib/mapaNativo'
+import { CapasExplotacion, blindarBucle } from '../lib/mapaNativo'
 
 export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
 const LADO = 10 // píxel Sentinel-2
@@ -179,6 +179,7 @@ export default function MapView(props: Props) {
     m.on('moveend', avisarMovimiento)
     m.once('load', avisarMovimiento)
     mapa.current = m
+    blindarBucle(m)
     ;(window as any).__mapa = m
     capa.current = explotacionActiva ? null : ov
     return () => m.remove()
