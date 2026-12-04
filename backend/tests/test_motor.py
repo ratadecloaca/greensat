@@ -232,3 +232,37 @@ def test_catastro_clasifica_urbano_declarado_y_sin_declarar(tmp_path):
     assert len(llamadas) == n  # segunda vez: de la caché
     assert parcela_punto(cat, base, -3.5998, 40.0002)["properties"]["refcat"] == "28001A00500007"
     assert parcela_referencia(cat, base, "28001a00500008")["properties"]["estado"] == "sin_declarar"
+
+
+def test_radio_ampliado_para_cultivo_raro(base_lista, monkeypatch):
+    """Cultivo sin red en la provincia: se entrena con parcelas del mismo cultivo ampliando el radio."""
+    import greensat.motor.radio as radio
+    from greensat.motor.consulta import potencial
+
+    base = base_lista
+    with base.con() as c:
+        filas = c.execute("SELECT id, ref FROM recintos ORDER BY id").fetchall()
+        # 40 recintos pasan a un cultivo sin red provincial
+        c.executemany("UPDATE recintos SET producto=777 WHERE id=?", [(f[0],) for f in filas[:40]])
+        c.execute("DELETE FROM modelos WHERE producto=777")
+    base.guardar_cultivos({777: "Calabaza"})
+    monkeypatch.setattr(radio, "MIN_PIXELES", 200)
+    r = potencial(base, [filas[0][1]])
+    g = r["grupos"][0]
+    assert g["origen"] == "radio" and g["estado"] == "ok"
+    assert r["parcelas"][0]["potencial"]["estado"] == "ok"
+    # segunda vez: sale de la base, sin reentrenar
+    monkeypatch.setattr(radio, "entrenar", lambda *a: (_ for _ in ()).throw(AssertionError("reentrena")))
+    assert potencial(base, [filas[0][1]])["grupos"][0]["origen"] == "radio"
+
+
+def test_radio_sin_datos_en_toda_espana(base_lista):
+    from greensat.motor.consulta import potencial
+
+    base = base_lista
+    with base.con() as c:
+        f = c.execute("SELECT id, ref FROM recintos ORDER BY id LIMIT 1").fetchone()
+        c.execute("UPDATE recintos SET producto=888 WHERE id=?", (f[0],))
+    r = potencial(base, [f[1]])
+    p = r["parcelas"][0]["potencial"]
+    assert p["estado"] == "sin_modelo" and p["sin_datos_espana"] and p["ndvi_medio"] is not None

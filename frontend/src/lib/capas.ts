@@ -93,25 +93,27 @@ export function coloresExplotacion(pot: Potencial | null): Map<number, InfoCulti
 /** Resumen de una parcela catastral a partir de sus recintos SIGPAC. */
 export interface ResumenCat {
   actual: number | null; potencial: number | null; brecha: number | null; ha: number
-  productos: number[]; sinModelo: string[]
+  productos: number[]; sinModelo: string[]; sinDatos: string[]; ampliadas: string[]
 }
 export function resumenCat(c: ParcelaCat, pot: Potencial | null): ResumenCat {
   const refs = new Set(c.recintos)
   let nA = 0, sA = 0, nP = 0, sP = 0, sB = 0, ha = 0
-  const productos = new Set<number>(), sinModelo = new Set<string>()
+  const productos = new Set<number>(), sinModelo = new Set<string>(), sinDatos = new Set<string>(), ampliadas = new Set<string>()
   for (const p of pot?.parcelas ?? []) {
     if (!refs.has(p.referencia_texto)) continue
     const r = p.potencial
     const g = r.grupo != null ? pot!.grupos[r.grupo] : undefined
     const prod = g?.producto ?? Number(p.propiedades?.parc_producto)
     if (Number.isFinite(prod)) productos.add(prod)
-    if (r.estado === 'sin_modelo') sinModelo.add(String(p.propiedades?.cultivo_nombre ?? 'cultivo'))
+    const nombre = String(g?.cultivo_nombre ?? p.propiedades?.cultivo_nombre ?? 'cultivo').toLowerCase()
+    if (r.estado === 'sin_modelo') ((r as any).sin_datos_espana ? sinDatos : sinModelo).add(nombre)
+    if (g && (g as any).origen === 'radio') ampliadas.add(`${nombre} (red con ${g.modelo?.provincia_nombre})`)
     if (!r.n_pixeles) continue
     nA += r.n_pixeles; sA += (r.ndvi_medio ?? 0) * r.n_pixeles; ha += r.ha_analizadas ?? 0
     if (r.estado === 'ok') { nP += r.n_pixeles; sP += (r.potencial_medio ?? 0) * r.n_pixeles; sB += (r.brecha_media ?? 0) * r.n_pixeles }
   }
   return { actual: nA ? sA / nA : null, potencial: nP ? sP / nP : null, brecha: nP ? sB / nP : null, ha,
-    productos: [...productos], sinModelo: [...sinModelo] }
+    productos: [...productos], sinModelo: [...sinModelo], sinDatos: [...sinDatos], ampliadas: [...ampliadas] }
 }
 
 export const ESTADO_SIGPAC: Record<'urbano' | 'declarado' | 'sin_declarar', { texto: string; clase: string }> = {

@@ -69,6 +69,8 @@ export default function MisParcelas({ lista, pendiente, calculando, hayResultado
         {calculando ? <><span className="girando" /> Calculando…</>
           : hayResultado && !pendiente ? 'Calculado' : hayResultado ? 'Recalcular' : `Calcular${lista.length ? ` ${lista.length} ${lista.length === 1 ? 'parcela' : 'parcelas'}` : ''}`}
       </button>
+      {calculando && <small className="mis-parcelas__espera">Si algún cultivo tiene pocas parcelas en tu provincia, se entrena su red
+        ampliando el radio de búsqueda. La primera vez puede tardar un poco.</small>}
     </aside>
   )
 }

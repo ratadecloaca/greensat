@@ -731,3 +731,5 @@ a { color: inherit; }
   .resultado { top: 70px; bottom: auto; left: 8px; right: 8px; width: auto; max-height: 48svh; }
 }
 .popup-mapa { pointer-events: none; }
+.resultado__nota { font-size: 12px; color: var(--esmeralda-osc); background: color-mix(in srgb, var(--esmeralda) 10%, white); padding: 5px 8px; border-radius: 8px; }
+.mis-parcelas__espera { font-size: 12px; color: var(--tenue); text-align: center; margin-top: -4px; }

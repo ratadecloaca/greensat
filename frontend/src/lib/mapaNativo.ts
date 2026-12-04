@@ -35,6 +35,10 @@ export class CapasExplotacion {
   private m: maplibregl.Map
   private popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: 'popup-mapa', maxWidth: '280px' })
   private hover: number | null = null
+  private html = ''
+  private todas: ParcelaCat[] = []
+  private firma = ''
+  private conResultado = new Set<string>()
   private idDe = new Map<string, number>()
   private sel = new Set<string>()
   info: (props: any) => string | null = () => null
@@ -47,14 +51,21 @@ export class CapasExplotacion {
       paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#20302a', 'hillshade-highlight-color': '#fffbe8' } })
     for (const s of ['cat', 'sel', 'res', 'zonas', 'scan']) m.addSource(s, { type: 'geojson', data: vacio, promoteId: s === 'cat' ? 'id' : undefined })
     m.addLayer({ id: 'cat-relleno', type: 'fill', source: 'cat', paint: {
-      'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#fff4c8',
+      'fill-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffd866', ['boolean', ['feature-state', 'hover'], false], '#fff4c8',
         ['match', ['get', 'estado'], 'urbano', '#7d8389', 'sin_declarar', '#d9c08a', '#ffffff']],
-      'fill-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], 0.12,
-        ['boolean', ['feature-state', 'hover'], false], 0.45,
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], ['case', ['boolean', ['feature-state', 'res'], false], 0, 0.28],
+        ['boolean', ['feature-state', 'hover'], false], 0.38,
         ['match', ['get', 'estado'], 'urbano', 0.42, 'sin_declarar', 0.22, 0.02]],
     } })
+    // Lindes bien visibles: una sombra oscura debajo y la línea clara encima (se ven sobre campos claros y oscuros)
+    m.addLayer({ id: 'cat-sombra', type: 'line', source: 'cat', paint: {
+      'line-color': '#0d1a16', 'line-opacity': 0.4, 'line-blur': 0.6,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.4, 17, 3] } })
     m.addLayer({ id: 'cat-linea', type: 'line', source: 'cat', paint: {
-      'line-color': '#ffffff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0.25, 17, 0.6], 'line-width': 0.8 } })
+      'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffd866', '#ffffff'],
+      'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0.8],
+      'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3.2,
+        ['interpolate', ['linear'], ['zoom'], 14, 0.7, 17, 1.6]] } })
     m.addLayer({ id: 'res-relleno', type: 'fill', source: 'res', paint: { 'fill-color': GRIS, 'fill-opacity': 0, 'fill-antialias': false } })
     m.addLayer({ id: 'zonas-relleno', type: 'fill', source: 'zonas', layout: { visibility: 'none' },
       paint: { 'fill-color': GRIS, 'fill-opacity': 0.9 } })
@@ -65,8 +76,16 @@ export class CapasExplotacion {
     m.addLayer({ id: 'scan-halo', type: 'line', source: 'scan', paint: { 'line-color': '#c6ffb4', 'line-width': 24, 'line-opacity': 0.3, 'line-blur': 10 } })
     m.addLayer({ id: 'scan', type: 'line', source: 'scan', paint: { 'line-color': '#f5ffeb', 'line-width': 2.5 } })
 
-    m.on('mousemove', this.mover)
-    m.on('mouseleave', 'cat-relleno', this.salir)
+    // Ratón: como mucho una consulta por fotograma y ninguna mientras se arrastra o gira el mapa
+    let pendiente: maplibregl.MapMouseEvent | null = null
+    m.on('mousemove', (e) => {
+      if (pendiente) { pendiente = e; return }
+      pendiente = e
+      requestAnimationFrame(() => { const ev = pendiente!; pendiente = null; if (!m.isMoving()) this.mover(ev) })
+    })
+    m.on('movestart', () => this.popup.remove())
+    m.on('moveend', () => this.pintarCatastro())
+    m.getCanvas().addEventListener('mouseleave', this.salir)
   }
 
   relieve(on: boolean) {
@@ -88,8 +107,11 @@ export class CapasExplotacion {
     this.m.getCanvas().style.cursor = cat ? 'pointer' : ''
     const top = fs[0]
     const html = top ? this.info({ capa: top.layer.id, ...top.properties }) : null
-    if (html) this.popup.setLngLat(e.lngLat).setHTML(html).addTo(this.m)
-    else this.popup.remove()
+    if (html) {
+      if (html !== this.html) { this.popup.setHTML(html); this.html = html }
+      this.popup.setLngLat(e.lngLat)
+      if (!this.popup.isOpen()) this.popup.addTo(this.m)
+    } else { this.popup.remove(); this.html = '' }
   }
 
   private salir = () => {
@@ -106,7 +128,21 @@ export class CapasExplotacion {
   }
 
   catastro(lista: ParcelaCat[]) {
-    const feats = lista.map((c) => {
+    this.todas = lista
+    this.pintarCatastro()
+  }
+
+  /** Solo se dibujan las parcelas cerca de la vista (y las elegidas): el mapa se mueve con soltura. */
+  private pintarCatastro() {
+    const b = this.m.getBounds()
+    const mx = (b.getEast() - b.getWest()) * 0.5, my = (b.getNorth() - b.getSouth()) * 0.5
+    const [o, s_, e, n] = [b.getWest() - mx, b.getSouth() - my, b.getEast() + mx, b.getNorth() + my]
+    const vis = this.todas.filter((c) => this.sel.has(c.refcat) ||
+      (c.centro[0] > o && c.centro[0] < e && c.centro[1] > s_ && c.centro[1] < n)).slice(0, 6000)
+    const firma = `${vis.length}:${vis[0]?.refcat}:${vis[vis.length - 1]?.refcat}`
+    if (firma === this.firma) return
+    this.firma = firma
+    const feats = vis.map((c) => {
       let id = this.idDe.get(c.refcat)
       if (id == null) { id = this.idDe.size + 1; this.idDe.set(c.refcat, id) }
       return { type: 'Feature', id, properties: { id, refcat: c.refcat, estado: c.estado, tipo: c.tipo, area: c.area_m2,
@@ -114,14 +150,31 @@ export class CapasExplotacion {
         geometry: { type: 'MultiPolygon', coordinates: c.anillos.map((a) => [a]) } }
     })
     ;(this.m.getSource('cat') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats } as any)
-    this.marcar([...this.sel], lista)
+    for (const r of this.sel) {
+      const id = this.idDe.get(r)
+      if (id != null) this.m.setFeatureState({ source: 'cat', id }, { sel: true, res: this.conResultado.has(r) })
+    }
+  }
+
+  /** Parcelas que ya tienen resultado pintado encima (su relleno amarillo se quita). */
+  conResultadoEn(refs: string[]) {
+    this.conResultado = new Set(refs)
+    for (const r of this.sel) {
+      const id = this.idDe.get(r)
+      if (id != null) this.m.setFeatureState({ source: 'cat', id }, { res: this.conResultado.has(r) })
+    }
   }
 
   /** Mis parcelas: contorno amarillo y relleno suave. */
   marcar(refs: string[], lista: ParcelaCat[]) {
     for (const r of this.sel) { const id = this.idDe.get(r); if (id != null) this.m.setFeatureState({ source: 'cat', id }, { sel: false }) }
     this.sel = new Set(refs)
-    for (const r of this.sel) { const id = this.idDe.get(r); if (id != null) this.m.setFeatureState({ source: 'cat', id }, { sel: true }) }
+    for (const r of this.sel) {
+      const id = this.idDe.get(r)
+      if (id != null) this.m.setFeatureState({ source: 'cat', id }, { sel: true, res: this.conResultado.has(r) })
+    }
+    this.firma = ''
+    this.pintarCatastro()
     const feats = lista.filter((c) => this.sel.has(c.refcat)).map((c) => ({ type: 'Feature', properties: {},
       geometry: { type: 'MultiLineString', coordinates: c.anillos } }))
     ;(this.m.getSource('sel') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats } as any)

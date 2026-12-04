@@ -235,6 +235,9 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
             info["verano"] = ultimo_verano()
         base.marcar(provincia, paso, info | {"segundos": round(time.time() - t1)})
         log(f"{paso}: hecho en {(time.time() - t1) / 60:.1f} min · {info}")
+    from .radio import olvidar_sin_datos
+
+    olvidar_sin_datos(base)  # con otra provincia lista, quizá ya haya datos para los cultivos raros
     subir(base, provincia, resumen)
     log(f"===== {nombre(provincia)} lista en {(time.time() - t0) / 60:.1f} min =====")
 

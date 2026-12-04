@@ -260,6 +260,9 @@ export default function MapView(props: Props) {
       return g?.producto ?? Number(p.propiedades?.parc_producto)
     }
     nativas.current!.resultado(potencial ?? null, prod)
+    // las parcelas calculadas pierden el relleno amarillo: se ve el resultado limpio
+    const conRes = new Set((potencial?.parcelas ?? []).filter((p) => p.potencial.n_pixeles).map((p) => p.referencia_texto))
+    nativas.current!.conResultadoEn((explotacion ?? []).filter((c) => c.recintos.some((r) => conRes.has(r))).map((c) => c.refcat))
   }, [listo, potencial])
   useEffect(() => {
     if (listo && potencial) nativas.current!.pintar(colorPot, cultivos ?? new Map(), props.rango ?? [0.1, 0.8], progreso)

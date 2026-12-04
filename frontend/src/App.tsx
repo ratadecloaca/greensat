@@ -187,8 +187,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
     if (!c0) { setAviso('Esa parcela SIGPAC no está en las provincias preparadas.'); return }
     cambiarParcela(await catastroPunto(c0[0], c0[1]), true)
   }
-  const calcular = async () => {
-    const lista = explotacion
+  const calcular = async (lista: ParcelaCat[] = explotacion) => {
     const refs = lista.flatMap((c) => c.recintos)
     setCargando(true)
     try {
@@ -202,6 +201,19 @@ function Visor({ onInicio }: { onInicio: () => void }) {
       setCargando(false)
     }
   }
+  // Enlace directo: ?parcelas=REFCAT1,REFCAT2&calcular elige esas parcelas (y calcula)
+  useEffect(() => {
+    const q = new URLSearchParams(location.search)
+    const refs = q.get('parcelas')?.split(',').map((x) => x.trim()).filter(Boolean)
+    if (modo !== 'potencial' || !refs?.length) return
+    Promise.all(refs.map((r) => catastroReferencia(r))).then((cs) => {
+      const lista = cs.filter((c): c is ParcelaCat => !!c)
+      for (const c of lista) cacheCat.current.set(c.refcat, c)
+      setExplotacion(lista)
+      if (lista[0]) irA(lista[0].refcat)
+      if (q.has('calcular') && lista.length) setTimeout(() => calcular(lista), 1500)
+    })
+  }, [])
   const infoMapa = (p: any): string | null => {
     const n2 = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     if (p.capa === 'res-relleno') {
@@ -323,7 +335,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         <>
           <MisParcelas lista={explotacion} pendiente={!!calculo && calculo.clave !== claveActual} calculando={cargando}
             hayResultado={!!calculo} onQuitar={(c) => cambiarParcela(c)} onVaciar={() => { setExplotacion([]); setCalculo(null) }}
-            onEnfocar={irA} onCalcular={calcular}
+            onEnfocar={irA} onCalcular={() => calcular()}
             onReferencia={async (r) => { const c = await catastroReferencia(r); if (c) cambiarParcela(c, true); return !!c }} />
           {calculo && progreso >= 1.05 && (
             <PanelResultado pot={calculo.pot} parcelas={calculo.parcelas} cultivos={cultivos} ver={ver} setVer={setVer}

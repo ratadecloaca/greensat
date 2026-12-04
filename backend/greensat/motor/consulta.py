@@ -147,6 +147,7 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
     parcelas, pixeles, zonas = [], [], []
     grupos: dict[tuple[int, int], dict] = {}
     redes: dict[tuple[int, int], Any] = {}
+    sin_datos: dict[tuple[int, int], dict] = {}
     for i, ref in enumerate(refs):
         f = base.recinto(ref)
         if not f:
@@ -157,20 +158,37 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
         clave = (prov, prod)
         if clave not in redes:
             m = base.modelo(prov, prod)
+            origen = "modelo_provincia"
+            if not m and base.hecho(prov, "modelos"):
+                # Pocas parcelas del cultivo en la provincia: red con parcelas del mismo cultivo cada vez más lejos
+                from .radio import modelo_ampliado
+
+                c0 = wkb.loads(f[12]).representative_point()
+                m = modelo_ampliado(base, prod, c0.x, c0.y)
+                if m and m.get("sin_datos"):
+                    sin_datos[clave] = m
+                    m = None
+                elif m:
+                    origen = "radio"
+                    m["provincia_nombre"] = f"parcelas a menos de {m['radio_km']} km" if m["radio_km"] else "toda España"
             redes[clave] = (de_dict(m["red"]), m) if m else None
             if m:
                 grupos[clave] = {
                     "id": len(grupos), "parcelas": [], "cultivo": f"producto:{prod}", "producto": prod,
-                    "cultivo_nombre": cultivos.get(prod), "origen": "modelo_provincia", "estado": "ok",
+                    "cultivo_nombre": cultivos.get(prod), "origen": origen, "estado": "ok", "radio_km": m.get("radio_km"),
                     "n_referencias": m.get("n_recintos", 0), "n_muestras": m.get("n_muestras", 0),
                     "validacion": m["validacion"],
                     "red": {"entradas": [NOMBRES_ENTRADAS[e] for e in ENTRADAS], "neuronas": m["red"]["neuronas"],
                             "tau": m["red"]["tau"], "parametros": m["validacion"].get("parametros")},
-                    "modelo": {"provincia": prov, "provincia_nombre": nombre_provincia(prov), "entrenado": m["entrenado"]},
+                    "modelo": {"provincia": prov, "provincia_nombre": m.get("provincia_nombre") or nombre_provincia(prov),
+                               "entrenado": m["entrenado"]},
                     "_X": [], "_rangos": m.get("rangos")}
         if not redes[clave]:
             preparada = base.hecho(prov, "modelos")
             par["potencial"] = {"estado": "sin_modelo" if preparada else "no_preparada"}
+            if clave in sin_datos:  # ni ampliando el radio a toda España hay parcelas suficientes de este cultivo
+                par["potencial"]["sin_datos_espana"] = True
+                par["potencial"]["recintos_encontrados"] = sin_datos[clave].get("n_recintos", 0)
             if preparada:
                 # Sin red para este cultivo (pocos recintos para entrenarla): al menos el NDVI actual
                 px = _solo_ndvi(base, f, i)

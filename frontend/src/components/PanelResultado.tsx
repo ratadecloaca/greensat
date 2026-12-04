@@ -109,9 +109,15 @@ export default function PanelResultado({ pot, parcelas, cultivos, ver, setVer, r
                         <span>{ha(r.ha)} ha</span>
                       </div>
                     )}
+                    {r.ampliadas.length > 0 && (
+                      <small className="resultado__nota">Pocas parcelas de {r.ampliadas.join(', ')} en tu provincia: se ha ampliado el radio de búsqueda.</small>
+                    )}
+                    {r.sinDatos.length > 0 && (
+                      <small className="resultado__aviso">No hay parcelas suficientes de {r.sinDatos.join(', ')} ni en toda España para entrenar
+                        su red: solo se muestra la vegetación actual.</small>
+                    )}
                     {r.sinModelo.length > 0 && (
-                      <small className="resultado__aviso">Sin red para {r.sinModelo.map((x) => x.toLowerCase()).join(', ')} en la provincia
-                        (pocas parcelas para entrenarla): solo vegetación actual.</small>
+                      <small className="resultado__aviso">Sin red para {r.sinModelo.join(', ')}: solo vegetación actual.</small>
                     )}
                   </>
                 )}
@@ -124,7 +130,8 @@ export default function PanelResultado({ pot, parcelas, cultivos, ver, setVer, r
         <p className="resultado__explica">
           <b>Actual</b>: NDVI medio de los veranos ({desde}–{hasta}) con Sentinel-2, píxel a píxel (10 m), sin la franja de 10 m del linde.
           <b> Potencial</b>: lo que alcanza el 10 % mejor de las parcelas del mismo cultivo y provincia con el mismo terreno
-          (altitud, pendiente, orientación, humedad topográfica y clima), según una red neuronal entrenada con miles de recintos SIGPAC.
+          (altitud, pendiente, orientación, humedad topográfica y clima), según una red neuronal entrenada con recintos SIGPAC.
+          Si en la provincia hay pocas parcelas de ese cultivo, se amplía el radio (50, 100, 200, 400 km y toda España) hasta tener datos.
           <b> Brecha</b>: cuánto falta para llegar a ese potencial.
         </p>
       )}
