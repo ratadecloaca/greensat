@@ -182,12 +182,12 @@ def generar_portada(semilla: int = 11) -> dict:
     rng = random.Random(semilla)
     aranjuez = generar()
     zonas = [
-        {"id": "aranjuez", "zona": "Vega de Aranjuez (Madrid)", "cultivo": "Cultivo de verano en regadío",
+        {"id": "aranjuez", "zona": "Vega de Aranjuez (Madrid)", "cultivo": "Maíz",
          "referencia": "28 · 13 · 11 · 14 · 2", "producto": 4, "sistema": "R",
          "geometry": GEOMETRIA, "pixeles": aranjuez["pixeles"],
          "agricultor": {"nombre": "Lucía Pérez", "iniciales": "LP",
                         "texto": "Primer riego por aspersión de la campaña. Esta semana toca revisar la esquina norte."}},
-        {"id": "valencia", "zona": "La Ribera (Valencia)", "cultivo": "Cítricos",
+        {"id": "valencia", "zona": "La Ribera (Valencia)", "cultivo": "Naranjo",
          "referencia": "46 · 85 · 78 · 210 · 1", "producto": 206, "sistema": "R",
          "geometry": VALENCIA, "pixeles": _pixeles_zona(VALENCIA, 0.67, "copa", rng),
          "agricultor": {"nombre": "Amparo Vidal", "iniciales": "AV",
@@ -197,7 +197,7 @@ def generar_portada(semilla: int = 11) -> dict:
          "geometry": JAEN, "pixeles": _pixeles_zona(JAEN, 0.46, "arboles", rng),
          "agricultor": {"nombre": "Manuel Ortega", "iniciales": "MO",
                         "texto": "Floración muy buena este año. Compartiendo la evolución con la cooperativa."}},
-        {"id": "rioja", "zona": "Rioja Alta (La Rioja)", "cultivo": "Viñedo",
+        {"id": "rioja", "zona": "Rioja Alta (La Rioja)", "cultivo": "Viñedo de vinificación",
          "referencia": "26 · 34 · 35 · 73 · 2", "producto": 102, "sistema": "S",
          "geometry": RIOJA, "pixeles": _pixeles_zona(RIOJA, 0.50, "hileras", rng),
          "agricultor": {"nombre": "Iñaki Sáenz", "iniciales": "IS",

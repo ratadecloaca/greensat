@@ -49,6 +49,31 @@ export async function parcelaPorReferencia(ref: Record<string, number>): Promise
   return pedir<Parcela>(`/api/parcela/referencia?${q}`).catch(() => null)
 }
 
+/**
+ * Recinto por referencia consultando directamente la OGC API del FEGA desde el navegador.
+ * Sirve para guardar parcelas aunque no esté en marcha el servidor de análisis.
+ * Devuelve null si no existe y lanza un error si el navegador no puede consultar el SIGPAC.
+ */
+const OGC = 'https://sigpac-hubcloud.es/ogcapi/collections'
+const CAMPOS_PUBLICOS = ['provincia', 'municipio', 'agregado', 'zona', 'poligono', 'parcela', 'recinto',
+  'parc_producto', 'parc_sistexp', 'parc_supcult', 'cultsecun_producto', 'uso_sigpac', 'pendiente_media', 'altitud', 'superficie']
+export async function recintoSigpac(ref: Record<string, number>): Promise<Parcela | null> {
+  if (!MODO_DEMO) return parcelaPorReferencia(ref)
+  const r = { agregado: 0, zona: 0, ...ref }
+  const q = new URLSearchParams({ f: 'json', limit: '2', ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)])) })
+  const [rec, cul] = await Promise.all([
+    fetch(`${OGC}/recintos/items?${q}`).then((x) => x.json()),
+    fetch(`${OGC}/cultivo_declarado/items?${q}`).then((x) => x.json()).catch(() => ({ features: [] })),
+  ])
+  const f = rec.features?.[0]
+  if (!f) return null
+  const props = { ...f.properties, ...(cul.features?.[0]?.properties ?? {}) }
+  const propiedades = Object.fromEntries(Object.entries(props).filter(([k]) => CAMPOS_PUBLICOS.includes(k)))
+  const orden = ['provincia', 'municipio', 'agregado', 'zona', 'poligono', 'parcela', 'recinto'] as const
+  const referencia = Object.fromEntries(orden.map((k) => [k, Number(props[k] ?? r[k as keyof typeof r] ?? 0)]))
+  return { referencia, referencia_texto: orden.map((k) => referencia[k]).join(':'), geometry: f.geometry, propiedades }
+}
+
 export async function analizar(p: Parcela, radio_km?: number): Promise<Analisis> {
   if (MODO_DEMO) return cargarDemo()
   return pedir<Analisis>('/api/analisis', {

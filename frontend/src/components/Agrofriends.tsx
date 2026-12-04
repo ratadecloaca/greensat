@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { Logo, Simbolo } from './Logo'
 import { Avatar, BotonCuenta, Contador, SelectorCultivos, SelectorMunicipio } from './Cuenta'
+import AnadirParcela from './AnadirParcela'
 import { abrirEnVisor, useSesion } from '../lib/sesion'
 import { estiloBase } from '../lib/mapa'
 import { numero } from '../lib/colors'
@@ -722,9 +723,11 @@ function MiPerfil() {
       <div className="tarjeta-agro">
         <h3>Mis parcelas</h3>
         {parcelas.length === 0
-          ? <p className="sutil">Aún no has guardado parcelas. Abre el mapa, analiza una parcela y pulsa «Guardar en mis parcelas».</p>
+          ? <p className="sutil">Aún no has guardado parcelas. Añádelas aquí con su referencia SIGPAC o desde el mapa.</p>
           : <ListaParcelas parcelas={parcelas} editable onCambio={cargarParcelas} />}
-        <button className="boton boton--suave boton--peq" onClick={() => { location.hash = 'mapa' }}>Añadir desde el mapa</button>
+        <h4>Añadir una parcela</h4>
+        <AnadirParcela onGuardada={cargarParcelas} />
+        <button className="enlace" onClick={() => { location.hash = 'mapa' }}>…o búscala y analízala en el mapa →</button>
       </div>
 
       <div className="tarjeta-agro zona-peligro">

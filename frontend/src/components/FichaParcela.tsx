@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { Analisis, Aviso } from '../lib/types'
-import { FASES, nombreCultivo, nombreSistema } from '../lib/cultivos'
+import { ENLACES_CODIGOS, FASES, PARAMETROS, nombreCultivo, nombreSistema } from '../lib/cultivos'
 import { numero } from '../lib/colors'
 import Grafica from './Grafica'
 
@@ -104,6 +104,26 @@ export default function FichaParcela({ a, onCerrar, accion }: { a: Analisis; onC
         </Seccion>
         <Seccion titulo="Evolución de la campaña">
           <Grafica serie={a.serie} />
+        </Seccion>
+        <Seccion titulo="Datos de la parcela (SIGPAC)">
+          <dl className="datos datos--sigpac">
+            {PARAMETROS.map(([k, d]) => (
+              <div key={k} title={d}><dt>{d}</dt><dd>{r[k] ?? 0}</dd></div>
+            ))}
+            <div><dt>Cultivo declarado (código PAC)</dt><dd>{p.parc_producto ?? '—'} · {nombreCultivo(p.parc_producto)}</dd></div>
+            <div><dt>Sistema de explotación</dt><dd>{p.parc_sistexp ?? '—'} · {nombreSistema(p.parc_sistexp)}</dd></div>
+            {p.parc_supcult != null && <div><dt>Superficie declarada</dt><dd>{numero(p.parc_supcult, 0)} m²</dd></div>}
+            {p.uso_sigpac != null && <div><dt>Uso SIGPAC</dt><dd>{String(p.uso_sigpac)}</dd></div>}
+            {p.cultsecun_producto != null && Number(p.cultsecun_producto) > 0 && (
+              <div><dt>Cultivo secundario</dt><dd>{String(p.cultsecun_producto)} · {nombreCultivo(Number(p.cultsecun_producto))}</dd></div>
+            )}
+            {p.altitud != null && <div><dt>Altitud media</dt><dd>{numero(Number(p.altitud), 0)} m</dd></div>}
+            {p.pendiente_media != null && <div><dt>Pendiente media</dt><dd>{numero(Number(p.pendiente_media), 1)} %</dd></div>}
+          </dl>
+          <p className="sutil">Referencia completa: {a.parcela.referencia_texto.replace(/:/g, ' · ')}. Significado de los códigos:</p>
+          <ul className="enlaces">
+            {ENLACES_CODIGOS.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noreferrer">{t}</a></li>)}
+          </ul>
         </Seccion>
         {t && (
           <Seccion titulo="Tiempo y humedad">

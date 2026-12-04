@@ -6,7 +6,8 @@ import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
 import Agrofriends, { novedadAutomatica } from './components/Agrofriends'
-import { Acceso, BotonCuenta } from './components/Cuenta'
+import { Acceso, BotonCuenta, Contador } from './components/Cuenta'
+import AnadirParcela from './components/AnadirParcela'
 import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
 import { sb, type ParcelaGuardada } from './lib/supabase'
 import { MODO_DEMO, URL_API, analizar, parcelaPorPunto, parcelaPorReferencia, recintosEn, serieVecinas, servidorActivo } from './lib/api'
@@ -38,6 +39,17 @@ function useEscaneo() {
     raf.current = requestAnimationFrame(paso)
   }, [])
   return { progreso, lanzar }
+}
+
+function BotonAgrofriends() {
+  const { contadores } = useSesion()
+  return (
+    <button className="buscador__boton boton-agro" onClick={() => { location.hash = 'agrofriends' }}>
+      <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="7" cy="7" r="3" /><circle cx="14" cy="8" r="2.4" /><path d="M2 17c.6-3 2.6-4.6 5-4.6s4.4 1.6 5 4.6M12 12.6c2.6-.3 4.6 1.2 5.2 4.4" /></svg>
+      <span>Agrofriends</span>
+      <Contador n={contadores.solicitudes + contadores.mensajes} />
+    </button>
+  )
 }
 
 const PASOS_CARGA = [
@@ -182,6 +194,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
+        <BotonAgrofriends />
         <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
           {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026'
             : conexion === 'fallo' ? 'Sin conexión con el servidor' : 'Datos reales · Sentinel-2 y SIGPAC'}
@@ -206,7 +219,8 @@ function Visor({ onInicio }: { onInicio: () => void }) {
                     {g.ultimo_ndvi != null && <em>{numero(g.ultimo_ndvi)}</em>}
                   </button>
                 ))}
-                {guardadas.length === 0 && <p className="sutil mis__vacio">Analiza una parcela y pulsa «Guardar en mis parcelas».</p>}
+                {guardadas.length === 0 && <p className="sutil mis__vacio">Analiza una parcela y pulsa «Guardar en mis parcelas», o añádela por su referencia.</p>}
+                <AnadirParcela compacto onGuardada={cargarGuardadas} />
                 <button className="mis__nueva" onClick={() => { location.hash = 'agrofriends/perfil' }}>Gestionar mis parcelas</button>
               </>
             ) : (
@@ -279,6 +293,15 @@ function Rutas() {
     return () => window.removeEventListener('hashchange', f)
   }, [])
   const ir = (r: Ruta) => { location.hash = r === 'portada' ? '' : r }
+  // Con la sesión iniciada no hace falta pasar por la portada: al abrir la web o al entrar,
+  // se va directo al mapa. La portada sigue disponible pulsando el logo.
+  const uid = session?.user.id
+  const primeraVez = useRef(true)
+  useEffect(() => {
+    if (!uid) return
+    if (rutaActual() === 'portada' && (primeraVez.current || !location.hash)) ir('mapa')
+    primeraVez.current = false
+  }, [uid])
   return (
     <>
       {vista === 'portada' && <Portada onEntrar={() => ir('mapa')}
