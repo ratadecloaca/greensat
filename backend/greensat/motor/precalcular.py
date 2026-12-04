@@ -5,6 +5,10 @@
     python -m greensat.motor.precalcular --estado         # qué está hecho
     python -m greensat.motor.precalcular 28 --rehacer modelos   # repetir desde un paso
     python -m greensat.motor.precalcular --todas --anual        # ACTUALIZACIÓN ANUAL (después del verano)
+    python -m greensat.motor.precalcular --subir                # subir a Supabase lo ya entrenado
+
+Al terminar cada provincia, sus redes se suben a Supabase (proyecto greensat-motor) si en .env
+está GREENSAT_SUPABASE_MOTOR_CLAVE. Con --subir-resumen se sube también la brecha de cada recinto.
 
 Actualización anual (``--anual``): una provincia cuyos datos son de un verano anterior se vuelve a
 preparar entera (recintos de la nueva campaña PAC, teselas con el nuevo verano, redes y resultados).
@@ -195,7 +199,8 @@ def campana(base: Base, provincia: int) -> int | None:
     return h.get("verano") if h else None
 
 
-def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool = False) -> None:
+def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool = False,
+             resumen: bool = False) -> None:
     from .teselas import ultimo_verano
 
     t0 = time.time()
@@ -220,7 +225,17 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
             info["verano"] = ultimo_verano()
         base.marcar(provincia, paso, info | {"segundos": round(time.time() - t1)})
         log(f"{paso}: hecho en {(time.time() - t1) / 60:.1f} min · {info}")
+    subir(base, provincia, resumen)
     log(f"===== {nombre(provincia)} lista en {(time.time() - t0) / 60:.1f} min =====")
+
+
+def subir(base: Base, provincia: int, resumen: bool = False) -> None:
+    from .nube import subir_provincia
+
+    try:
+        subir_provincia(base, provincia, resumen, log=lambda m: log(m))
+    except Exception as e:  # la copia en la nube no debe parar el precálculo
+        log(f"   nube: no se pudo subir ({e})")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -230,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--estado", action="store_true")
     ap.add_argument("--rehacer", choices=PASOS, help="repetir desde este paso")
     ap.add_argument("--anual", action="store_true", help="actualizar las provincias con datos de un verano anterior")
+    ap.add_argument("--subir", action="store_true", help="solo subir a Supabase lo ya entrenado")
+    ap.add_argument("--subir-resumen", action="store_true", help="subir también la brecha de cada recinto")
     a = ap.parse_args(argv)
 
     base = Base()
@@ -244,6 +261,11 @@ def main(argv: list[str] | None = None) -> int:
         log(f"Modelos: {len(base.modelos())}")
         return 0
     provincias = sorted(PROVINCIAS) if a.todas else a.provincias
+    if a.subir:
+        for prov in provincias or sorted(base.estado()):
+            if base.hecho(prov, "resultados"):
+                subir(base, prov, a.subir_resumen)
+        return 0
     if not provincias:
         ap.print_help()
         return 1
@@ -263,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
             log(f"Provincia {prov} desconocida")
             continue
         try:
-            preparar(prov, base, a.rehacer, a.anual)
+            preparar(prov, base, a.rehacer, a.anual, a.subir_resumen)
         except KeyboardInterrupt:
             raise
         except Exception as e:  # una provincia que falla no para las demás

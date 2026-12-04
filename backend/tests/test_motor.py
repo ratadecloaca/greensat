@@ -140,3 +140,33 @@ def test_actualizacion_anual_rehace_la_provincia(base_lista, monkeypatch):
     llamados.clear()
     pc.preparar(PROV, base_lista, anual=True)         # ya al día: no repite nada
     assert llamados == []
+
+
+def test_subida_a_supabase(base_lista, monkeypatch):
+    import respx
+    import httpx
+    from greensat.config import get_settings
+    from greensat.motor import nube
+
+    s = get_settings()
+    monkeypatch.setattr(s, "supabase_motor_clave", "sb_secret_prueba")
+    base_lista.marcar(PROV, "teselas", {"verano": 2026})
+    base_lista.marcar(PROV, "recintos", {"recintos": 144})
+    with respx.mock(base_url=s.supabase_motor_url) as m:
+        rutas = {t: m.post(f"/rest/v1/{t}").mock(return_value=httpx.Response(201)) for t in
+                 ("motor_provincias", "motor_modelos", "motor_resumen")}
+        r = nube.subir_provincia(base_lista, PROV, resumen=True, log=lambda *_: None)
+    assert r == {"subido": True, "modelos": 2, "recintos": 144}
+    enviado = rutas["motor_modelos"].calls[0].request
+    assert enviado.headers["apikey"] == "sb_secret_prueba" and "authorization" not in enviado.headers
+    import json as _j
+    modelos = _j.loads(enviado.content)
+    assert {x["producto"] for x in modelos} == {62, 101} and all(x["campana"] == 2026 for x in modelos)
+    # y se pueden recuperar en otra base
+    from greensat.motor.base import Base as B
+    otra = B(base_lista.ruta.with_name("otra.sqlite"))
+    with respx.mock(base_url=s.supabase_motor_url) as m:
+        m.get("/rest/v1/motor_modelos").mock(return_value=httpx.Response(200, json=[
+            {**x, "meta": x["meta"]} for x in modelos]))
+        assert nube.bajar_modelos(otra, log=lambda *_: None) == 2
+    assert otra.modelo(PROV, 101)["validacion"]["cobertura"] > 0.8

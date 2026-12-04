@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     motor_ndvi_desde: int = 2019          # primer verano del NDVI medio
     motor_hilos_gee: int = 8              # teselas pedidas a la vez a Earth Engine
     motor_hilos_sigpac: int = 12          # recuadros pedidos a la vez a SIGPAC
+    # Copia en la nube de las redes entrenadas (Supabase, proyecto greensat-motor).
+    # La clave SECRETA (Supabase → Project Settings → API Keys → secret) va solo en .env, nunca en el repo.
+    supabase_motor_url: str = "https://rzbnrruswflusdspsecj.supabase.co"
+    supabase_motor_clave: str = ""
 
     # --- Web ---
     cors_origins: str = "http://localhost:5173,http://localhost:4173,https://ratadecloaca.github.io"

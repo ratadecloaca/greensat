@@ -43,6 +43,18 @@ Windows no entra en reposo.
 
 Ni SIGPAC ni Earth Engine intervienen en la consulta.
 
+## Copia en Supabase (proyecto `greensat-motor`)
+
+Al terminar cada provincia se suben a Supabase sus **redes entrenadas** (tabla `motor_modelos`: pesos,
+normalización y validación; unos KB) y el estado de la provincia (`motor_provincias`). Con
+`--subir-resumen`, también la brecha de cada recinto (`motor_resumen`; solo para provincias piloto,
+porque toda España no cabe en el plan gratuito). Las teselas no se suben: se vuelven a descargar.
+
+- Esquema: `supabase/motor.sql`. Lectura pública; escribir solo con la clave secreta.
+- Para activarlo: en `backend/.env`, `GREENSAT_SUPABASE_MOTOR_CLAVE=` con la clave **secret** del
+  proyecto (Supabase → Project Settings → API Keys). Nunca en el repositorio.
+- `Precalcular.bat --subir` sube lo ya entrenado; `nube.bajar_modelos()` recupera las redes en otro ordenador.
+
 ## Espacio y tiempo
 
 - Teselas: enteros de 16 bits comprimidos, ~5-10 MB cada una. Una provincia, unos pocos GB; toda
