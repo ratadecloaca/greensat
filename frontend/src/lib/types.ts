@@ -73,11 +73,11 @@ export interface PixelPot {
   lon: number
   lat: number
   ndvi_medio: number
-  potencial: number
-  brecha: number // % del potencial que falta (0-100)
-  altitud: number
-  pendiente: number
-  twi: number
+  potencial: number | null // null: cultivo sin red entrenada (solo NDVI actual)
+  brecha: number | null // % del potencial que falta (0-100)
+  altitud?: number
+  pendiente?: number
+  twi?: number
 }
 
 export interface Consejo { nivel: 'alta' | 'media' | 'info'; titulo: string; texto: string }
@@ -132,7 +132,7 @@ export interface Potencial {
   parcelas: ParcelaPot[]
   grupos: GrupoPot[]
   total: { n_parcelas: number; n_analizadas: number; ha_analizadas: number; brecha_media: number | null; pct_del_potencial: number | null
-    ndvi_medio?: number | null; potencial_medio?: number | null }
+    ndvi_medio?: number | null; potencial_medio?: number | null; ha_con_ndvi?: number; ndvi_con_modelo?: number | null }
   pixeles: PixelPot[]
   zonas: { type: 'FeatureCollection'; features: { type: 'Feature'; geometry: Geometry; properties: ZonaProps }[] }
   periodo: { desde: string; hasta: string }
@@ -155,4 +155,3 @@ export interface ParcelaCat {
   anillos: number[][][]
 }
 export type ColorPot = 'cultivo' | 'brecha' | 'zonas' | 'actual' | 'potencial'
-export type AlturaPot = 'actual' | 'potencial' | 'brecha' | 'plano'

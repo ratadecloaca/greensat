@@ -121,6 +121,27 @@ def _consejo(brecha: float, pct_alta: float) -> dict[str, str]:
                      "zonas marcadas: riego, marras o fallos de nascencia, compactación, malas hierbas."}
 
 
+def _solo_ndvi(base: Base, f: tuple, i: int) -> list[dict]:
+    """Píxeles con solo el NDVI de verano (para cultivos sin red entrenada)."""
+    geom = wkb.loads(f[12])
+    teselas = base.teselas_en(*geom.bounds)
+    if not teselas:
+        return []
+    epsg = teselas[0][2]
+    leido = leer_geometria(teselas, proyectar(geom, Transformer.from_crs(4326, epsg, always_xy=True)))
+    if leido is None:
+        return []
+    arr, validos, tr = leido
+    validos &= np.isfinite(arr[IDX["ndvi_medio"]])
+    filas_px, cols_px = np.nonzero(validos)
+    xs = tr.c + (cols_px + 0.5) * tr.a
+    ys = tr.f + (filas_px + 0.5) * tr.e
+    lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(xs, ys)
+    n = arr[IDX["ndvi_medio"]][validos]
+    return [{"p": i, "lon": round(float(lon[k]), 7), "lat": round(float(lat[k]), 7), "ndvi_medio": round(float(n[k]), 3),
+             "potencial": None, "brecha": None} for k in range(len(n))]
+
+
 def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
     cultivos = base.nombres_cultivos()
     parcelas, pixeles, zonas = [], [], []
@@ -150,6 +171,14 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
         if not redes[clave]:
             preparada = base.hecho(prov, "modelos")
             par["potencial"] = {"estado": "sin_modelo" if preparada else "no_preparada"}
+            if preparada:
+                # Sin red para este cultivo (pocos recintos para entrenarla): al menos el NDVI actual
+                px = _solo_ndvi(base, f, i)
+                if px:
+                    pixeles += px
+                    v = [q["ndvi_medio"] for q in px]
+                    par["potencial"].update({"n_pixeles": len(v), "ha_analizadas": round(len(v) * 0.01, 2),
+                                             "ndvi_medio": round(float(np.mean(v)), 3)})
             parcelas.append(par)
             continue
         red, _ = redes[clave]
@@ -244,14 +273,18 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             g["influencia"] = sorted(infl, key=lambda o: -o["peso"])
         salida_grupos.append(g)
 
-    con = [p["potencial"] for p in parcelas if p.get("potencial", {}).get("n_pixeles")]
+    todas = [p["potencial"] for p in parcelas if p.get("potencial", {}).get("n_pixeles")]
+    con = [r for r in todas if r["estado"] == "ok"]  # con red: potencial y brecha
     tot_px = sum(r["n_pixeles"] for r in con)
+    px_todas = sum(r["n_pixeles"] for r in todas)
     media = lambda k: round(sum(r[k] * r["n_pixeles"] for r in con) / tot_px, 1) if tot_px else None  # noqa: E731
     return {
         "parcelas": parcelas, "grupos": salida_grupos,
         "total": {"n_parcelas": len(refs), "n_analizadas": len(con), "ha_analizadas": round(sum(r["ha_analizadas"] for r in con), 2),
+                  "ha_con_ndvi": round(sum(r["ha_analizadas"] for r in todas), 2),
                   "brecha_media": media("brecha_media"), "pct_del_potencial": media("pct_del_potencial"),
-                  "ndvi_medio": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None,
+                  "ndvi_medio": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in todas) / px_todas, 3) if px_todas else None,
+                  "ndvi_con_modelo": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None,
                   "potencial_medio": round(sum(r["potencial_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None},
         "pixeles": pixeles, "zonas": {"type": "FeatureCollection", "features": zonas},
         "periodo": {"desde": "2019-06-15", "hasta": f"{ultimo_verano()}-09-15"},

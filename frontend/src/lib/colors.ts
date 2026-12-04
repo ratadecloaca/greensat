@@ -105,12 +105,12 @@ export interface InfoVarPot {
 export const VARIABLES_POT: Record<VarPot, InfoVarPot> = {
   brecha: {
     nombre: 'Brecha', rampa: () => RAMPA_BRECHA,
-    valor: (p) => p.brecha, altura: (v) => Math.min(1, 0.03 + v / 45),
+    valor: (p) => p.brecha ?? 0, altura: (v) => Math.min(1, 0.03 + v / 45),
     formato: (v) => `${Math.round(v)} %`, extremos: () => ['0 %', '40 % o más'],
   },
   potencial: {
     nombre: 'NDVI potencial (máximo posible)', rampa: rampaEstirada,
-    valor: (p) => p.potencial, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
+    valor: (p) => p.potencial ?? p.ndvi_medio, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
     formato: (v) => num(v), extremos: (lo, hi) => [num(lo), num(hi)],
   },
   ndvi_medio: {
@@ -120,7 +120,7 @@ export const VARIABLES_POT: Record<VarPot, InfoVarPot> = {
   },
   pct: {
     nombre: '% del potencial alcanzado', rampa: () => [[55, '#9c3b22'], [70, '#dd8f35'], [82, '#d9cf6b'], [92, '#6fae4f'], [100, '#1d6634']],
-    valor: (p) => Math.min(100, (100 * p.ndvi_medio) / Math.max(p.potencial, 1e-6)),
+    valor: (p) => Math.min(100, (100 * p.ndvi_medio) / Math.max(p.potencial ?? p.ndvi_medio, 1e-6)),
     altura: (v) => Math.max(0.03, (v - 50) / 50), formato: (v) => `${Math.round(v)} %`, extremos: () => ['55 % o menos', '100 %'],
   },
 }
@@ -128,7 +128,7 @@ export const VARIABLES_POT: Record<VarPot, InfoVarPot> = {
 /** Rango común de NDVI medio y potencial (percentiles 2-98) para que ambas capas se comparen. */
 export function rangoNdvi(px: PixelPot[]): [number, number] {
   if (!px.length) return [0.2, 0.7]
-  const v = px.flatMap((p) => [p.ndvi_medio, p.potencial]).sort((a, b) => a - b)
+  const v = px.flatMap((p) => [p.ndvi_medio, p.potencial]).filter((x): x is number => x != null).sort((a, b) => a - b)
   const q = (f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))]
   return [q(0.02), q(0.98)]
 }

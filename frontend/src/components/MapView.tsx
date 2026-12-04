@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { GeoJsonLayer, PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
-import type { AlturaPot, Analisis, ColorPot, Parcela, ParcelaCat, Pixel, PixelPot, Potencial, Variable } from '../lib/types'
+import type { Analisis, ColorPot, Parcela, ParcelaCat, Pixel, PixelPot, Potencial, Variable } from '../lib/types'
 import { VARIABLES, color, rangoNdvi } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
-import { COLOR_ESTADO, GRIS_SIN_MODELO, RAMPA_VERDE, RAMPA_ZONAS, type InfoCultivo } from '../lib/capas'
+import { type InfoCultivo } from '../lib/capas'
+import { CapasExplotacion } from '../lib/mapaNativo'
 
 export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
 const LADO = 10 // píxel Sentinel-2
@@ -31,13 +32,15 @@ interface Props {
   recintos?: { ref: string; anillo: number[][] }[]
   onMover?: (bbox: [number, number, number, number], zoom: number) => void
   // Mi explotación: parcelas del Catastro de la vista, las elegidas y su análisis
+  explotacionActiva?: boolean
   catastro?: ParcelaCat[]
   explotacion?: ParcelaCat[]
-  anadiendo?: boolean
   potencial?: Potencial | null
   colorPot?: ColorPot
-  alturaPot?: AlturaPot
   cultivos?: Map<number, InfoCultivo>
+  rango?: [number, number]
+  onElegir?: (refcat: string | null, lon: number, lat: number) => void
+  infoMapa?: (props: any) => string | null
   enfocar?: { ref: string; n: number } | null
 }
 
@@ -57,10 +60,6 @@ function tooltip({ object }: any) {
   } else if (object.properties?.clase_nombre) {
     const z = object.properties
     html = `<b>Zona de mejora · brecha ${Math.round(z.brecha_media)} %</b><br>${n2(z.ha)} ha · NDVI ${n2(z.ndvi_medio)} de ${n2(z.potencial_medio)} posible`
-  } else if (object.px?.potencial != null) {
-    const p = object.px as PixelPot & { cultivo?: string }
-    html = (p.cultivo ? `<b>${p.cultivo}</b><br>` : '') + `<b>Brecha ${Math.round(p.brecha)} %</b><br>NDVI de verano ${n2(p.ndvi_medio)} · potencial ${n2(p.potencial)}` +
-      `<br><span>Pendiente ${p.pendiente.toLocaleString('es-ES')}° · ${Math.round(p.altitud)} m</span>`
   } else if (object.px) {
     html = `<b>${VARIABLES.ndvi.formato(object.px.ndvi)}</b> NDVI` +
       (object.px.ndmi != null ? ` · humedad ${VARIABLES.ndmi.formato(object.px.ndmi)}` : '') + '<br><span>Píxel de 10 × 10 m</span>'
@@ -117,7 +116,13 @@ export const anillo = (p: Parcela | null): number[][] =>
 
 export default function MapView(props: Props) {
   const { analisis, parcela, colorVar, alturaVar, progreso, vista3d, cinematica, interactivo = true, inicio,
-    catastro, explotacion, anadiendo = false, potencial, colorPot = 'cultivo', alturaPot = 'actual', cultivos, enfocar } = props
+    explotacionActiva = false, catastro, explotacion, potencial, colorPot = 'actual', cultivos, enfocar } = props
+  const nativas = useRef<CapasExplotacion | null>(null)
+  const [listo, setListo] = useState(false)
+  const elegirRef = useRef(props.onElegir)
+  elegirRef.current = props.onElegir
+  const infoRef = useRef(props.infoMapa)
+  infoRef.current = props.infoMapa
   const caja = useRef<HTMLDivElement>(null)
   const mapa = useRef<maplibregl.Map | null>(null)
   const capa = useRef<MapboxOverlay | null>(null)
@@ -151,7 +156,17 @@ export default function MapView(props: Props) {
     if (interactivo) m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
     if (props.margen) m.setPadding(props.margen())
     m.on('load', () => m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'))
-    m.on('click', (e) => clickRef.current?.(e.lngLat.lng, e.lngLat.lat))
+    m.on('click', (e) => {
+      if (nativas.current && elegirRef.current) elegirRef.current(nativas.current.parcelaEn(e.point), e.lngLat.lng, e.lngLat.lat)
+      else clickRef.current?.(e.lngLat.lng, e.lngLat.lat)
+    })
+    m.on('load', () => {
+      if (!explotacionActiva) return
+      const c = new CapasExplotacion(m)
+      c.info = (p) => infoRef.current?.(p) ?? null
+      nativas.current = c
+      setListo(true)
+    })
     m.on('zoom', () => zoomRef.current?.(m.getZoom()))
     // Zona de ~2,5 × 2,5 km alrededor del centro: con el mapa inclinado los límites de la
     // vista llegan hasta el horizonte y serían demasiado grandes para pedir recintos.
@@ -227,22 +242,28 @@ export default function MapView(props: Props) {
   // ------------------------------------------------------------- capas deck.gl
   const lista = useMemo(() => celdas(analisis?.pixeles ?? []), [analisis])
   const borde = useMemo(() => anillo(analisis?.parcela ?? parcela), [analisis, parcela])
-  // Píxeles del análisis como columnas («rectángulos») con el cultivo de su recinto
-  const listaPot = useMemo(() => {
-    if (!potencial) return []
-    const prodParcela = potencial.parcelas.map((p) => {
-      const g = p.potencial.grupo != null ? potencial.grupos[p.potencial.grupo] : undefined
+  // ---- Mi explotación: capas nativas sobre el relieve 3D
+  useEffect(() => { if (listo) nativas.current!.relieve(explotacionActiva) }, [listo, explotacionActiva])
+  useEffect(() => { if (listo) nativas.current!.catastro(catastro ?? []) }, [listo, catastro])
+  useEffect(() => {
+    if (!listo) return
+    const todas = new Map((catastro ?? []).map((c) => [c.refcat, c]))
+    for (const c of explotacion ?? []) todas.set(c.refcat, c)
+    nativas.current!.marcar((explotacion ?? []).map((c) => c.refcat), [...todas.values()])
+  }, [listo, explotacion, catastro])
+  useEffect(() => {
+    if (!listo) return
+    const prod = (i: number) => {
+      const p = potencial?.parcelas[i]
+      if (!p) return undefined
+      const g = p.potencial.grupo != null ? potencial!.grupos[p.potencial.grupo] : undefined
       return g?.producto ?? Number(p.propiedades?.parc_producto)
-    })
-    return celdas(potencial.pixeles.map((px) => {
-      const prod = prodParcela[px.p]
-      return { ...px, producto: prod, cultivo: cultivos?.get(prod)?.nombre }
-    }))
-  }, [potencial, cultivos])
-  const polCat = useMemo(() => (catastro ?? []).flatMap((c) => c.anillos.map((an) => ({ c, an }))), [catastro])
-  const elegidas = useMemo(() => new Set((explotacion ?? []).map((c) => c.refcat)), [explotacion])
-  const polElegidas = useMemo(() => (explotacion ?? []).flatMap((c) => c.anillos.map((an) => ({ c, an }))), [explotacion])
-  const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
+    }
+    nativas.current!.resultado(potencial ?? null, prod)
+  }, [listo, potencial])
+  useEffect(() => {
+    if (listo && potencial) nativas.current!.pintar(colorPot, cultivos ?? new Map(), props.rango ?? [0.1, 0.8], progreso)
+  }, [listo, potencial, colorPot, cultivos, props.rango, progreso])
 
   useEffect(() => {
     if (!capa.current) return
@@ -253,64 +274,6 @@ export default function MapView(props: Props) {
       return 1 - (1 - t) ** 3
     }
     const layers: any[] = []
-
-    // ---- Mi explotación: todas las parcelas del Catastro; las elegidas, con su análisis en columnas
-    if (polCat.length) {
-      layers.push(new SolidPolygonLayer<{ c: ParcelaCat; an: number[][] }>({
-        id: 'catastro', data: polCat, getPolygon: (d) => d.an as any, pickable: true, parameters: PLANO,
-        autoHighlight: true, highlightColor: anadiendo ? [255, 236, 170, 120] : [255, 255, 255, 60],
-        getFillColor: (d) => {
-          if (elegidas.has(d.c.refcat)) return potencial ? [255, 255, 255, 18] : [255, 236, 170, 70]
-          return [...COLOR_ESTADO[d.c.estado], d.c.estado === 'urbano' ? 95 : d.c.estado === 'sin_declarar' ? 40 : 10] as any
-        },
-        updateTriggers: { getFillColor: [elegidas, !!potencial] },
-      }))
-      layers.push(new PathLayer<{ c: ParcelaCat; an: number[][] }>({
-        id: 'catastro-borde', data: polCat, getPath: (d) => d.an as any, parameters: PLANO,
-        getColor: [255, 255, 255, 120], getWidth: 1, widthUnits: 'pixels',
-      }))
-    }
-    if (polElegidas.length) {
-      layers.push(new PathLayer<{ c: ParcelaCat; an: number[][] }>({
-        id: 'mis-halo', data: polElegidas, getPath: (d) => d.an as any, parameters: PLANO,
-        getColor: [20, 30, 30, 120], getWidth: 6, widthUnits: 'pixels', jointRounded: true,
-      }))
-      layers.push(new PathLayer<{ c: ParcelaCat; an: number[][] }>({
-        id: 'mis-borde', data: polElegidas, getPath: (d) => d.an as any, parameters: PLANO,
-        getColor: [255, 222, 120, 255], getWidth: 2.4, widthUnits: 'pixels', jointRounded: true,
-      }))
-    }
-    if (potencial && listaPot.length) {
-      const [lo, hi] = rango
-      const verde = RAMPA_VERDE(lo, hi)
-      const norm = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo || 0.1)))
-      const altura = (p: PixelPot) => alturaPot === 'brecha' ? Math.min(1, p.brecha / 65)
-        : alturaPot === 'potencial' ? norm(p.potencial) : norm(p.ndvi_medio)
-      const rgb = (p: PixelPot & { producto?: number }): number[] => colorPot === 'cultivo'
-        ? (p.producto != null ? cultivos?.get(p.producto)?.color : undefined) ?? GRIS_SIN_MODELO
-        : colorPot === 'brecha' ? color(RAMPA_ZONAS, p.brecha)
-          : colorPot === 'potencial' ? color(verde, p.potencial) : color(verde, p.ndvi_medio)
-      const en3d = alturaPot !== 'plano'
-      if (colorPot === 'zonas') {
-        layers.push(new GeoJsonLayer({
-          id: 'zonas', data: potencial.zonas as any, pickable: true, filled: true, stroked: true,
-          extruded: en3d, getElevation: (f: any) => (en3d ? Math.min(1, f.properties.brecha_media / 65) * ALTURA_MAX * crecer(0) + 1 : 0),
-          getFillColor: (f: any) => [...color(RAMPA_ZONAS, f.properties.brecha_media), Math.round(235 * crecer(0))] as any,
-          getLineColor: [255, 255, 255, 200], getLineWidth: 1, lineWidthUnits: 'pixels',
-          material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [255, 255, 240] },
-          updateTriggers: { getFillColor: [progreso], getElevation: [progreso, alturaPot] },
-        }))
-      } else {
-        layers.push(new SolidPolygonLayer<Celda<PixelPot & { producto?: number }>>({
-          id: 'columnas-pot', data: listaPot, extruded: en3d, pickable: true, getPolygon: (d) => d.pol as any,
-          getElevation: (d) => (altura(d.px) * 0.9 + 0.1) * ALTURA_MAX * crecer(d.orden) + 0.6,
-          getFillColor: (d) => [...rgb(d.px), Math.round(240 * crecer(d.orden))] as any,
-          material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [255, 255, 240] },
-          updateTriggers: { getElevation: [progreso, alturaPot, lo, hi], getFillColor: [progreso, colorPot, cultivos, lo, hi] },
-        }))
-      }
-      layers.push(...escaneo(listaPot, progreso))
-    }
 
     if (props.recintos?.length) {
       // relleno casi invisible que se ilumina al pasar el ratón: se ve qué parcela se va a elegir
@@ -359,7 +322,7 @@ export default function MapView(props: Props) {
     }
     capa.current.setProps({ layers })
   }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos,
-    polCat, polElegidas, elegidas, anadiendo, potencial, listaPot, rango, colorPot, alturaPot, cultivos])
+    ])
 
   return <div ref={caja} className="mapa" />
 }

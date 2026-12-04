@@ -1,4 +1,4 @@
-import type { Potencial, RecintoMapa } from './types'
+import type { ParcelaCat, Potencial, RecintoMapa } from './types'
 import { hex, type RGB, type Stop } from './colors'
 
 /** Capas del diagnóstico, como en el Experience Builder del trabajo de SIG (de arriba abajo). */
@@ -70,15 +70,17 @@ export function centroAnillo(an: number[][]): [number, number] {
   return [cx / (3 * a), cy / (3 * a)]
 }
 
-/** Colores de los cultivos de mi explotación: del que más superficie ocupa al que menos. */
+/** Colores de los cultivos de mi explotación (con o sin red): del que más superficie ocupa al que menos. */
 export function coloresExplotacion(pot: Potencial | null): Map<number, InfoCultivo> {
   const sup = new Map<number, { nombre: string; n: number }>()
-  for (const g of pot?.grupos ?? []) {
-    if (g.producto == null) continue
-    const n = g.parcelas.reduce((a, i) => a + (pot!.parcelas[i].potencial.n_pixeles ?? 0), 0)
-    const x = sup.get(g.producto) ?? { nombre: g.cultivo_nombre || `Cultivo ${g.producto}`, n: 0 }
-    x.n += n
-    sup.set(g.producto, x)
+  for (const p of pot?.parcelas ?? []) {
+    const g = p.potencial.grupo != null ? pot!.grupos[p.potencial.grupo] : undefined
+    const prod = g?.producto ?? Number(p.propiedades?.parc_producto)
+    if (!Number.isFinite(prod)) continue
+    const nombre = (g?.cultivo_nombre || (p.propiedades?.cultivo_nombre as string) || `Cultivo ${prod}`)
+    const x = sup.get(prod) ?? { nombre, n: 0 }
+    x.n += p.potencial.n_pixeles ?? 0
+    sup.set(prod, x)
   }
   const res = new Map<number, InfoCultivo>()
   ;[...sup.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([prod, c], i) => res.set(prod, {
@@ -86,6 +88,30 @@ export function coloresExplotacion(pot: Potencial | null): Map<number, InfoCulti
     color: i < PALETA.length ? PALETA[i] : COLOR_OTROS, n: c.n,
   }))
   return res
+}
+
+/** Resumen de una parcela catastral a partir de sus recintos SIGPAC. */
+export interface ResumenCat {
+  actual: number | null; potencial: number | null; brecha: number | null; ha: number
+  productos: number[]; sinModelo: string[]
+}
+export function resumenCat(c: ParcelaCat, pot: Potencial | null): ResumenCat {
+  const refs = new Set(c.recintos)
+  let nA = 0, sA = 0, nP = 0, sP = 0, sB = 0, ha = 0
+  const productos = new Set<number>(), sinModelo = new Set<string>()
+  for (const p of pot?.parcelas ?? []) {
+    if (!refs.has(p.referencia_texto)) continue
+    const r = p.potencial
+    const g = r.grupo != null ? pot!.grupos[r.grupo] : undefined
+    const prod = g?.producto ?? Number(p.propiedades?.parc_producto)
+    if (Number.isFinite(prod)) productos.add(prod)
+    if (r.estado === 'sin_modelo') sinModelo.add(String(p.propiedades?.cultivo_nombre ?? 'cultivo'))
+    if (!r.n_pixeles) continue
+    nA += r.n_pixeles; sA += (r.ndvi_medio ?? 0) * r.n_pixeles; ha += r.ha_analizadas ?? 0
+    if (r.estado === 'ok') { nP += r.n_pixeles; sP += (r.potencial_medio ?? 0) * r.n_pixeles; sB += (r.brecha_media ?? 0) * r.n_pixeles }
+  }
+  return { actual: nA ? sA / nA : null, potencial: nP ? sP / nP : null, brecha: nP ? sB / nP : null, ha,
+    productos: [...productos], sinModelo: [...sinModelo] }
 }
 
 export const ESTADO_SIGPAC: Record<'urbano' | 'declarado' | 'sin_declarar', { texto: string; clase: string }> = {
