@@ -6,6 +6,7 @@ import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
 import type { Analisis, Parcela, Pixel, Variable } from '../lib/types'
 import { VARIABLES, color } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
+import { capasBarrido } from '../lib/barrido'
 
 export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
 const LADO = 10 // píxel Sentinel-2
@@ -195,27 +196,8 @@ export default function MapView(props: Props) {
           updateTriggers: { getElevation: [progreso, alturaVar], getFillColor: [progreso, colorVar] },
         }),
       )
-      // Línea de escaneo que barre la parcela
-      if (progreso > 0 && progreso < 1.15) {
-        const lat0 = a.parcela.centroide?.[1] ?? 40
-        const k = Math.cos((lat0 * Math.PI) / 180)
-        const proy = lista.map((c) => c.px.lon * k + c.px.lat)
-        const min = Math.min(...proy), max = Math.max(...proy)
-        const s = min + (max - min) * Math.min(1, progreso)
-        const largo = 0.006
-        // recta lon*k + lat = s  →  dirección perpendicular a (k, 1)
-        const c0 = a.parcela.centroide!
-        const t0 = (s - (c0[0] * k + c0[1])) / (k * k + 1)
-        const p = [c0[0] + t0 * k, c0[1] + t0]
-        const dir = [1 / Math.hypot(1, k), -k / Math.hypot(1, k)]
-        const linea = [[p[0] - dir[0] * largo, p[1] - dir[1] * largo, 3], [p[0] + dir[0] * largo, p[1] + dir[1] * largo, 3]]
-        layers.push(
-          new PathLayer({ id: 'scan-halo', data: [{ path: linea }], getPath: (d: any) => d.path,
-            getColor: [190, 255, 170, 70], getWidth: 26, widthUnits: 'pixels', capRounded: true }),
-          new PathLayer({ id: 'scan', data: [{ path: linea }], getPath: (d: any) => d.path,
-            getColor: [245, 255, 235, 250], getWidth: 2.5, widthUnits: 'pixels', capRounded: true }),
-        )
-      }
+      // Barra satelital que barre la parcela
+      layers.push(...capasBarrido('barrido', lista, a.parcela.centroide?.[1] ?? 40, progreso))
     }
     capa.current.setProps({ layers })
   }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos])
