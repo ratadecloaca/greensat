@@ -179,6 +179,7 @@ export default function MapView(props: Props) {
     m.on('moveend', avisarMovimiento)
     m.once('load', avisarMovimiento)
     mapa.current = m
+    ;(window as any).__mapa = m
     capa.current = explotacionActiva ? null : ov
     return () => m.remove()
   }, [])

@@ -4,13 +4,27 @@ import type { InfoCultivo } from './capas'
 import { RAMPA_VERDE, RAMPA_ZONAS } from './capas'
 import { hex } from './colors'
 
+// Parche para MapLibre 4.7: si la cámara se anima (encuadre, zoom) antes de que carguen las teselas del
+// relieve, _updateElevation lanza un error dentro del bucle de dibujo y el mapa se queda congelado para
+// siempre. Mientras el relieve carga basta con no actualizar la altura de la cámara en ese fotograma.
+const proto = (maplibregl.Map.prototype as any)
+for (const f of ['_updateElevation', '_elevateCameraIfInsideTerrain']) {
+  const orig = proto[f]
+  if (typeof orig === 'function' && !orig.__protegido) {
+    proto[f] = function (this: unknown, ...a: unknown[]) {
+      try { return orig.apply(this, a) } catch { return undefined }
+    }
+    proto[f].__protegido = true
+  }
+}
+
 /**
  * Capas nativas de MapLibre para «Mi explotación». Al ser nativas se apoyan sobre el relieve 3D
  * (como la escena del Experience Builder): parcelas del Catastro, resultado píxel a píxel y zonas.
  */
 
 // Modelo digital de elevaciones abierto (Terrain Tiles de AWS / Mapzen, codificación terrarium)
-const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+const DEM = new URLSearchParams(location.search).get('dem') ?? 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 export const EXAGERACION = 1.8
 const GRIS = '#a9a9a9'
 const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`
