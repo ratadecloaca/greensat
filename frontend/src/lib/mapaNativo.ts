@@ -47,7 +47,8 @@ export class CapasExplotacion {
     this.m = m
     m.addSource('dem', { type: 'raster-dem', tiles: [DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium',
       attribution: 'Relieve: Terrain Tiles (AWS / Mapzen)' })
-    m.addLayer({ id: 'relieve', type: 'hillshade', source: 'dem',
+    m.addSource('dem-sombra', { type: 'raster-dem', tiles: [DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium' })
+    m.addLayer({ id: 'relieve', type: 'hillshade', source: 'dem-sombra',
       paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#20302a', 'hillshade-highlight-color': '#fffbe8' } })
     for (const s of ['cat', 'sel', 'res', 'zonas', 'scan']) m.addSource(s, { type: 'geojson', data: vacio, promoteId: s === 'cat' ? 'id' : undefined })
     m.addLayer({ id: 'cat-relleno', type: 'fill', source: 'cat', paint: {

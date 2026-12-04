@@ -152,7 +152,9 @@ export default function MapView(props: Props) {
       getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : 'grab'),
       getTooltip: tooltip,
     })
-    m.addControl(ov as unknown as maplibregl.IControl)
+    // En «Mi explotación» todo se dibuja con capas nativas sobre el relieve 3D; deck.gl intercalado
+    // choca con el bucle de dibujo del terreno de MapLibre y congela el mapa, así que no se añade.
+    if (!explotacionActiva) m.addControl(ov as unknown as maplibregl.IControl)
     if (interactivo) m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
     if (props.margen) m.setPadding(props.margen())
     m.on('load', () => m.getContainer().querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'))
@@ -177,7 +179,7 @@ export default function MapView(props: Props) {
     m.on('moveend', avisarMovimiento)
     m.once('load', avisarMovimiento)
     mapa.current = m
-    capa.current = ov
+    capa.current = explotacionActiva ? null : ov
     return () => m.remove()
   }, [])
 
