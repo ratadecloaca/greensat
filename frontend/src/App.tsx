@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MapView from './components/MapView'
 import FichaParcela from './components/FichaParcela'
+import FichaPotencial from './components/FichaPotencial'
 import SelectorCapas from './components/SelectorCapas'
+import SelectorPotencial from './components/SelectorPotencial'
+import Seleccion from './components/Seleccion'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
 import Portada from './components/Portada'
@@ -10,10 +13,13 @@ import { Acceso, BotonCuenta, Contador } from './components/Cuenta'
 import AnadirParcela from './components/AnadirParcela'
 import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
 import { sb, type ParcelaGuardada } from './lib/supabase'
-import { MODO_DEMO, URL_API, analizar, parcelaPorPunto, parcelaPorReferencia, recintosEn, serieVecinas, servidorActivo } from './lib/api'
+import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, parcelaRapida, potencialRapido,
+  recintosEn, recintosRapido, serieVecinas, servidorActivo, type EstadoMotor } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
-import { numero } from './lib/colors'
-import type { Analisis, Parcela, Variable } from './lib/types'
+import { RAMPA_BRECHA, gradiente, numero, rangoNdvi } from './lib/colors'
+import type { Analisis, Modo, Parcela, Potencial, RecintoMapa, Variable, VarPot } from './lib/types'
+
+const MAX_PARCELAS = 200
 
 const movil = () => window.innerWidth <= 860
 const margenVisor = () => movil()
@@ -104,14 +110,66 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const [recintos, setRecintos] = useState<{ ref: string; anillo: number[][] }[]>([])
   const [zoom, setZoom] = useState(15.6)
   const pedidoRecintos = useRef(0)
+  const modoRef = useRef<Modo>('vigor')
   useEffect(() => { servidorActivo().then((ok) => setConexion(ok ? 'ok' : 'fallo')) }, [])
   const alMover = (b: [number, number, number, number], z: number) => {
     setZoom(z)
+    ultimaVista.current = { b, z }
+    if (modoRef.current === 'potencial') { pedirRecintosPot(b, z); return }
     if (MODO_DEMO || z < 15) { setRecintos([]); return }
     const id = ++pedidoRecintos.current
     recintosEn(b).then((r) => { if (id === pedidoRecintos.current) setRecintos(r) }).catch(() => {})
   }
   const { progreso, lanzar } = useEscaneo()
+
+  // ---- modo potencial: motor rápido (todo precalculado por provincia en el servidor local)
+  const [modo, setModoEstado] = useState<Modo>('vigor')
+  const setModo = (m: Modo) => { modoRef.current = m; setModoEstado(m) }
+  const [seleccion, setSeleccion] = useState<Parcela[]>([])
+  const [potencial, setPotencial] = useState<Potencial | null>(null)
+  const [varPot, setVarPot] = useState<VarPot>('brecha')
+  const [verZonas, setVerZonas] = useState(false)
+  const [recintosPot, setRecintosPot] = useState<RecintoMapa[]>([])
+  const [motor, setMotor] = useState<EstadoMotor | null>(null)
+  const ultimaVista = useRef<{ b: [number, number, number, number]; z: number } | null>(null)
+  const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
+  useEffect(() => { if (modo === 'potencial') estadoMotor().then(setMotor) }, [modo])
+  const provinciasListas = motor?.provincias.filter((p) => p.lista) ?? []
+
+  const pedirRecintosPot = (b: [number, number, number, number], z: number) => {
+    if (z < 13) { setRecintosPot([]); return }
+    const id = ++pedidoRecintos.current
+    recintosRapido(b).then((r) => { if (id === pedidoRecintos.current) setRecintosPot(r) }).catch(() => {})
+  }
+  const cambiarModo = (m: Modo) => {
+    setModo(m)
+    if (m === 'potencial' && ultimaVista.current) pedirRecintosPot(ultimaVista.current.b, ultimaVista.current.z)
+  }
+  const alternar = (p: Parcela | null) => {
+    if (!p) {
+      setAviso(provinciasListas.length
+        ? `Ahí no hay un recinto con cultivo en las provincias preparadas (${provinciasListas.map((x) => x.nombre).join(', ')}).`
+        : 'Aún no hay ninguna provincia preparada en el motor.')
+      return
+    }
+    const ya = seleccion.some((q) => q.referencia_texto === p.referencia_texto)
+    if (!ya && seleccion.length >= MAX_PARCELAS) { setAviso(`Como máximo ${MAX_PARCELAS} parcelas por consulta.`); return }
+    setPotencial(null)
+    setSeleccion(ya ? seleccion.filter((q) => q.referencia_texto !== p.referencia_texto) : [...seleccion, p])
+  }
+  const calcular = async () => {
+    setCargando(true)
+    try {
+      const r = await potencialRapido(seleccion.map((p) => p.referencia_texto))
+      setPotencial(r)
+      lanzar(200, 1600)
+    } catch (e) {
+      setAviso(`No se pudo calcular el potencial: ${(e as Error).message}`)
+    } finally {
+      setCargando(false)
+    }
+  }
+
   useEffect(() => {
     const ref = tomarPendiente()
     if (ref) parcelaPorReferencia({ agregado: 0, zona: 0, ...ref }).then(abrir)
@@ -185,14 +243,31 @@ function Visor({ onInicio }: { onInicio: () => void }) {
 
   return (
     <div className={`visor ${cerca ? 'visor--cerca' : ''}`}>
-      <MapView analisis={analisis} parcela={parcela} colorVar={colorVar} alturaVar={alturaVar}
+      <MapView analisis={modo === 'vigor' ? analisis : null} parcela={modo === 'vigor' ? parcela : null}
+        colorVar={colorVar} alturaVar={alturaVar}
         progreso={progreso} vista3d={vista3d} margen={margenVisor}
         onZoom={(z) => setCerca(z >= 16.9)}
-        recintos={analisis ? [] : recintos} onMover={alMover}
-        onClick={async (lon, lat) => { if (!cargando) abrir(await parcelaPorPunto(lon, lat)) }} />
+        recintos={modo === 'vigor' && !analisis ? recintos : []} onMover={alMover}
+        recintosPot={modo === 'potencial' ? recintosPot : []}
+        seleccion={modo === 'potencial' ? seleccion.map((p) => p.referencia_texto) : []}
+        potencial={modo === 'potencial' ? potencial : null} varPot={varPot} verZonas={verZonas}
+        onClick={async (lon, lat) => {
+          if (cargando) return
+          if (modo === 'vigor') abrir(await parcelaPorPunto(lon, lat))
+          else if (zoom < 13) setAviso('Acerca el mapa para elegir parcelas.')
+          else alternar(await parcelaRapida(lon, lat))
+        }} />
 
       <header className="barra">
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
+        {!MODO_DEMO && (
+          <div className="segmentado segmentado--barra" role="radiogroup" aria-label="Modo">
+            <button role="radio" aria-checked={modo === 'vigor'} className={modo === 'vigor' ? 'activo' : ''}
+              onClick={() => cambiarModo('vigor')}>Vigor actual</button>
+            <button role="radio" aria-checked={modo === 'potencial'} className={modo === 'potencial' ? 'activo' : ''}
+              onClick={() => cambiarModo('potencial')}>Potencial <span className="nuevo">IA</span></button>
+          </div>
+        )}
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => abrir(await parcelaPorReferencia(ref))} />
         <BotonAgrofriends />
         <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
@@ -202,6 +277,42 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         <div className="barra__cuenta"><BotonCuenta onAgrofriends={() => { location.hash = 'agrofriends' }} /></div>
       </header>
 
+      {modo === 'potencial' && (
+        <>
+          <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} maximo={MAX_PARCELAS}
+            onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }} onCalcular={calcular} />
+          {potencial ? (
+            <SelectorPotencial varPot={varPot} setVarPot={setVarPot} verZonas={verZonas} setVerZonas={setVerZonas}
+              vista3d={vista3d} setVista3d={setVista3d} rango={rango} />
+          ) : recintosPot.length > 0 && (
+            <div className="leyenda-brecha panel">
+              <b>Margen de mejora de cada recinto</b>
+              <div className="leyenda__barra" style={{ background: gradiente(RAMPA_BRECHA) }} />
+              <div className="leyenda__ext"><span>0 % · ya rinde como los mejores</span><span>40 % o más</span></div>
+            </div>
+          )}
+          {potencial && progreso >= 1.35 && <FichaPotencial pot={potencial} onCerrar={() => setPotencial(null)} />}
+          {motor && !provinciasListas.length && (
+            <div className="aviso-motor panel" role="status">
+              <b>El motor aún no tiene ninguna provincia preparada.</b>
+              <p className="sutil">En la carpeta backend: <code>python -m greensat.motor.precalcular 28 23</code> (Madrid y Jaén)
+                o <code>--todas</code> para toda España. Se hace una vez y después todo responde al instante.</p>
+            </div>
+          )}
+          {!seleccion.length && !cargando && provinciasListas.length > 0 && (
+            <div className="pista panel">
+              <Simbolo size={26} />
+              <span>{zoom < 13 ? `Acerca el mapa a una zona agrícola. Provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
+                : 'Toca las parcelas que quieras: cada recinto ya está coloreado por su margen de mejora'}</span>
+            </div>
+          )}
+          {cargando && (
+            <div className="pista panel pista--escaneo"><span className="girando" /><span>Aplicando la red a {seleccion.length} parcelas…</span></div>
+          )}
+        </>
+      )}
+
+      {modo === 'vigor' && <>
       <aside className={`mis panel ${misParcelas ? '' : 'mis--cerrado'}`}>
         <button className="mis__cab" onClick={() => setMisParcelas(!misParcelas)} aria-expanded={misParcelas}>
           <span>Mis parcelas</span>
@@ -265,6 +376,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
           <span>{cargando ? <MensajeCarga /> : `Escaneando ${analisis?.pixeles.length} píxeles de 10 × 10 m…`}</span>
         </div>
       )}
+      </>}
       {aviso && <Aviso texto={aviso} onCerrar={() => setAviso(null)} />}
       {conexion === 'fallo' && (
         <div className="aviso-conexion panel" role="alert">

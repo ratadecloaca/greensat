@@ -1,0 +1,126 @@
+"""Motor rápido de punta a punta con datos sintéticos (sin SIGPAC ni Earth Engine)."""
+
+import numpy as np
+import pytest
+import rasterio
+from pyproj import Transformer
+from rasterio.transform import from_origin
+from shapely import wkb
+from shapely.geometry import box
+
+from greensat.motor import precalcular as pc
+from greensat.motor import consulta
+from greensat.motor.base import Base
+from greensat.motor.recintos import fila, recuadros
+from greensat.motor.teselas import BANDAS, ESCALA, LADO_M, LADO_PX, NODATA, claves_teselas
+from greensat.motor.zonas import epsg_utm
+
+EPSG = 25830
+PROV = 28
+
+
+def _recintos(n_lado=12, tam=180.0, x0=440000.0, y0=4430000.0):
+    """Cuadrícula de recintos de 180 m (dos cultivos alternos) en UTM 30N."""
+    vuelta = Transformer.from_crs(EPSG, 4326, always_xy=True)
+    out = []
+    k = 0
+    for i in range(n_lado):
+        for j in range(n_lado):
+            k += 1
+            g = box(x0 + i * 200, y0 + j * 200, x0 + i * 200 + tam, y0 + j * 200 + tam)
+            xs, ys = vuelta.transform(*g.exterior.xy)
+            from shapely.geometry import Polygon
+            p = Polygon(zip(xs, ys))
+            f = {"type": "Feature", "geometry": p.__geo_interface__,
+                 "properties": {"provincia": PROV, "municipio": 1, "agregado": 0, "zona": 0, "poligono": i + 1,
+                                "parcela": j + 1, "recinto": 1, "parc_producto": 101 if (i + j) % 2 else 62,
+                                "parc_sistexp": "S", "parc_supcult": tam * tam}}
+            out.append(f)
+    return out
+
+
+def _tesela(ruta, x0, y1, rng):
+    """Tesela sintética: el NDVI depende de la pendiente y la altitud, con una mancha mala."""
+    yy, xx = np.mgrid[0:LADO_PX, 0:LADO_PX]
+    alt = 600 + 0.05 * xx + 0.03 * yy
+    pend = 1 + 4 * (np.sin(xx / 37) + 1)
+    norte, este = np.cos(xx / 50), np.sin(yy / 50)
+    twi = 9 - 0.4 * pend + 0.5 * np.cos(yy / 40)
+    temp, lluvia = 14 + 0 * xx, 450 + 0.02 * yy
+    techo = 0.6 - 0.03 * pend + 0.0002 * (lluvia - 450)
+    ndvi = techo - np.abs(rng.normal(0, 0.05, xx.shape)) * rng.uniform(0.3, 1.5, xx.shape)
+    ndvi[300:360, 300:360] -= 0.2
+    cv = 0.1 + 0 * xx
+    valores = {"ndvi_medio": ndvi, "ndvi_cv": cv, "altitud": alt, "pendiente": pend, "norte": norte,
+               "este": este, "twi": twi, "temp": temp, "lluvia": lluvia}
+    arr = np.stack([np.round(valores[n] * e) for n, e in BANDAS]).astype(np.int16)
+    with rasterio.open(ruta, "w", driver="GTiff", width=LADO_PX, height=LADO_PX, count=len(BANDAS),
+                       dtype="int16", crs=f"EPSG:{EPSG}", transform=from_origin(x0, y1, 10, 10), nodata=NODATA) as d:
+        d.write(arr)
+
+
+@pytest.fixture()
+def base_lista(tmp_path, monkeypatch):
+    base = Base(tmp_path / "m.sqlite")
+    base.guardar_recintos(filter(None, (fila(f) for f in _recintos())))
+    base.guardar_cultivos({101: "Olivar", 62: "Cebada"})
+    monkeypatch.setattr(pc, "epsg_provincia", lambda p: EPSG)
+    bboxes = [wkb.loads(g).bounds for _, _, g in base.recintos_provincia(PROV)]
+    rng = np.random.default_rng(0)
+    vuelta = Transformer.from_crs(EPSG, 4326, always_xy=True)
+    for i, j in sorted(claves_teselas(bboxes, EPSG)):
+        x0, y0 = i * LADO_M, j * LADO_M
+        ruta = tmp_path / f"{i}_{j}.tif"
+        _tesela(ruta, x0, y0 + LADO_M, rng)
+        xs, ys = vuelta.transform([x0, x0 + LADO_M], [y0, y0 + LADO_M])
+        base.guardar_tesela(PROV, EPSG, (x0, y0, x0 + LADO_M, y0 + LADO_M), str(ruta), (xs[0], ys[0], xs[1], ys[1]))
+    pc.MIN_RECINTOS = 10
+    pc.POR_TESELA = 100000
+    pc.paso_modelos(base, PROV)
+    base.marcar(PROV, "modelos")
+    pc.paso_resultados(base, PROV)
+    return base
+
+
+def test_recuadros_y_fila():
+    assert len(recuadros(box(-3.7, 40.0, -3.6, 40.05))) == 4 * 2
+    assert fila({"properties": {"parc_producto": None}, "geometry": None}) is None
+
+
+def test_epsg():
+    assert epsg_utm(-3.7, 40.4) == 25830 and epsg_utm(-15.4, 28.1) == 32628
+
+
+def test_modelos_y_resultados(base_lista):
+    ms = base_lista.modelos(PROV)
+    assert {m["producto"] for m in ms} == {62, 101}
+    assert all(0.85 <= m["cobertura"] <= 0.95 for m in ms)
+    ids = [f[0] for f in base_lista.recintos_en(-180, -90, 180, 90)]
+    res = base_lista.resultados(ids)
+    assert len(res) == len(ids) == 144
+    assert all(0 <= r[3] <= 100 for r in res.values())
+
+
+def test_consulta_potencial_rapida(base_lista):
+    import time
+
+    f = base_lista.recintos_en(-180, -90, 180, 90)[5]
+    g = wkb.loads(f[12])
+    p = consulta.parcela_por_punto(base_lista, *g.representative_point().coords[0])
+    assert p["referencia_texto"] == f[1] and p["propiedades"]["cultivo_nombre"] in ("Olivar", "Cebada")
+    refs = [x[1] for x in base_lista.recintos_en(-180, -90, 180, 90)[:6]]
+    t = time.time()
+    r = consulta.potencial(base_lista, refs + ["99:1:0:0:1:1:1"])
+    assert time.time() - t < 5
+    assert r["total"]["n_analizadas"] == 6
+    assert r["parcelas"][-1]["potencial"]["estado"] == "no_preparada"
+    assert len(r["grupos"]) == 2 and all(g["influencia"] for g in r["grupos"])
+    assert r["pixeles"] and r["zonas"]["features"]
+    ha = sum(p["potencial"]["ha_analizadas"] for p in r["parcelas"][:6])
+    assert ha == pytest.approx(6 * 0.0324 * 100, rel=0.25)   # 180 × 180 m = 3,24 ha
+
+
+def test_capa_de_recintos(base_lista):
+    fc = consulta.recintos_mapa(base_lista, -180, -90, 180, 90)
+    assert len(fc["features"]) == 144
+    assert all(f["properties"]["brecha"] is not None for f in fc["features"])

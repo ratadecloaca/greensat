@@ -1,4 +1,4 @@
-import type { Analisis, Pixel, Variable } from './types'
+import type { Analisis, Pixel, PixelPot, Variable, VarPot } from './types'
 
 type Stop = [number, string]
 type RGB = [number, number, number]
@@ -80,3 +80,58 @@ export const VARIABLES: Record<Variable, InfoVariable> = {
 }
 
 export const numero = num
+
+// ------------------------------------------------------------------ potencial (red neuronal)
+// Brecha: verde (cerca del potencial) → trigo → terracota (mucho margen de mejora)
+export const RAMPA_BRECHA: Stop[] = [[0, '#1d6634'], [8, '#6fae4f'], [16, '#d9cf6b'], [26, '#dd8f35'], [40, '#9c3b22']]
+// Colores fijos de las 4 clases de zonas (mismos cortes que backend/greensat/zonas.py)
+export const COLOR_CLASE: RGB[] = [hex('#3f9a4f'), hex('#d9cf6b'), hex('#dd8f35'), hex('#a8442a')]
+
+/** Rampa NDVI estirada al rango de los datos: el NDVI medio de un olivar y de un maizal no se parecen. */
+export const rampaEstirada = (lo: number, hi: number): Stop[] => {
+  const r = hi - lo || 0.1
+  return RAMPA_NDVI.map(([, c], i) => [+(lo + (r * i) / (RAMPA_NDVI.length - 1)).toFixed(3), c] as Stop)
+}
+
+export interface InfoVarPot {
+  nombre: string
+  rampa: (lo: number, hi: number) => Stop[]
+  valor: (p: PixelPot) => number
+  altura: (v: number, lo: number, hi: number) => number
+  formato: (v: number) => string
+  extremos: (lo: number, hi: number) => [string, string]
+}
+
+export const VARIABLES_POT: Record<VarPot, InfoVarPot> = {
+  brecha: {
+    nombre: 'Margen de mejora (brecha)', rampa: () => RAMPA_BRECHA,
+    valor: (p) => p.brecha, altura: (v) => Math.min(1, 0.03 + v / 45),
+    formato: (v) => `${Math.round(v)} %`, extremos: () => ['0 %', '40 % o más'],
+  },
+  potencial: {
+    nombre: 'NDVI potencial (red)', rampa: rampaEstirada,
+    valor: (p) => p.potencial, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
+    formato: (v) => num(v), extremos: (lo, hi) => [num(lo), num(hi)],
+  },
+  ndvi_medio: {
+    nombre: 'NDVI medio real', rampa: rampaEstirada,
+    valor: (p) => p.ndvi_medio, altura: (v, lo, hi) => Math.max(0.03, (v - lo) / (hi - lo || 1)),
+    formato: (v) => num(v), extremos: (lo, hi) => [num(lo), num(hi)],
+  },
+  pct: {
+    nombre: '% del potencial alcanzado', rampa: () => [[55, '#9c3b22'], [70, '#dd8f35'], [82, '#d9cf6b'], [92, '#6fae4f'], [100, '#1d6634']],
+    valor: (p) => Math.min(100, (100 * p.ndvi_medio) / Math.max(p.potencial, 1e-6)),
+    altura: (v) => Math.max(0.03, (v - 50) / 50), formato: (v) => `${Math.round(v)} %`, extremos: () => ['55 % o menos', '100 %'],
+  },
+}
+
+/** Rango común de NDVI medio y potencial (percentiles 2-98) para que ambas capas se comparen. */
+export function rangoNdvi(px: PixelPot[]): [number, number] {
+  if (!px.length) return [0.2, 0.7]
+  const v = px.flatMap((p) => [p.ndvi_medio, p.potencial]).sort((a, b) => a - b)
+  const q = (f: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))]
+  return [q(0.02), q(0.98)]
+}
+
+/** Texto blanco o verde oscuro según la luminosidad del fondo (contraste legible). */
+export const textoSobre = (c: RGB) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150 ? '#16261c' : '#ffffff')

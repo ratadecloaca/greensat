@@ -1,0 +1,3 @@
+# Solo para ENTRENAR las redes con el script del proyecto (PyTorch). El servidor no lo necesita.
+# pip install -r requirements-entrenamiento.txt --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2

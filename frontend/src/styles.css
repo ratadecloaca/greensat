@@ -384,7 +384,71 @@ a { color: inherit; }
 .chat__form { display: flex; gap: 8px; }
 
 /* ---------------------------------------------------------------- móvil */
+/* ---------------------------------------------------------------- potencial (red neuronal) */
+.segmentado { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--arena); }
+.segmentado button { flex: 1; border: 0; background: none; border-radius: 999px; min-height: 36px; padding: 0 14px; font-weight: 600; color: var(--tenue); white-space: nowrap; }
+.segmentado button.activo { background: #fff; color: var(--esmeralda-osc); box-shadow: 0 1px 4px rgba(22, 38, 28, 0.15); }
+.segmentado--barra { background: var(--arena-clara); backdrop-filter: blur(14px); box-shadow: var(--sombra); padding: 4px; }
+.segmentado--barra button { min-height: 38px; }
+.nuevo { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: var(--esmeralda); color: #fff; font-size: 10.5px; vertical-align: 1px; }
+.icono--peq { width: 30px; height: 30px; }
+.boton:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+
+.seleccion { position: absolute; z-index: 4; top: 76px; left: 14px; width: 290px; max-height: calc(100% - 300px); min-height: 170px; display: flex; flex-direction: column; overflow: hidden; }
+.seleccion__cab { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; font-weight: 700; color: var(--esmeralda-osc); }
+.seleccion__cab b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 6px; border-radius: 11px; background: var(--esmeralda); color: #fff; font-size: 12px; padding: 0 6px; }
+.seleccion__vacia { margin: 0; padding: 0 16px 12px; }
+.seleccion__lista { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; flex: 1; display: grid; align-content: start; gap: 4px; }
+.seleccion__lista li { display: flex; align-items: center; gap: 8px; padding: 8px 6px 8px 10px; border-radius: 12px; background: var(--arena-clara); }
+.seleccion__lista li > span { flex: 1; display: grid; }
+.seleccion__lista b { font-size: 13px; }
+.seleccion__lista small { font-size: 12px; color: var(--tenue); }
+.seleccion__lista em { font-style: normal; font-weight: 700; font-size: 13px; color: var(--esmeralda-osc); }
+.seleccion__pie { display: grid; gap: 6px; padding: 12px 14px 14px; border-top: 1px solid var(--linea); justify-items: center; }
+.seleccion__pie .boton { width: 100%; }
+
+.leyenda--clases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; font-size: 12.5px; font-weight: 600; }
+.leyenda--clases span { display: flex; align-items: center; gap: 6px; }
+.leyenda--clases i, .tabla-zonas i { width: 12px; height: 12px; border-radius: 3px; flex: none; display: inline-block; }
+.leyenda--clases small { grid-column: 1 / -1; font-weight: 500; }
+
+.barra-pot { height: 10px; border-radius: 6px; background: var(--arena); overflow: hidden; }
+.barra-pot i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--oro), var(--esmeralda)); transition: width 1s ease-out; }
+.parcelas-pot { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.parcelas-pot__cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.parcelas-pot__cab span { display: grid; }
+.parcelas-pot__cab b { font-size: 13.5px; }
+.parcelas-pot__cab small { font-size: 12px; color: var(--tenue); }
+.parcelas-pot__cab em { font-style: normal; font-weight: 700; padding: 3px 9px; border-radius: 999px; font-size: 13px; }
+.ficha__valor--pot { color: var(--esmeralda-osc); display: flex; align-items: center; gap: 10px; }
+.ficha__valor--pot i { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.tabla-zonas { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 8px; }
+.tabla-zonas th { text-align: left; font-weight: 600; color: var(--tenue); padding: 4px 4px 6px; border-bottom: 1px solid var(--linea); }
+.tabla-zonas td { padding: 6px 4px; border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.tabla-zonas td:first-child { display: flex; align-items: center; gap: 6px; }
+.influencia { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 7px; }
+.influencia li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px; align-items: center; gap: 8px; font-size: 12.5px; }
+.influencia i { height: 8px; border-radius: 5px; background: var(--arena); overflow: hidden; }
+.influencia b { display: block; height: 100%; background: var(--esmeralda); border-radius: 5px; }
+.influencia small { text-align: right; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.validacion { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border-radius: 12px; background: var(--arena-clara); }
+.validacion__cifra { display: flex; align-items: center; gap: 12px; }
+.validacion__cifra b { font-family: Manrope, sans-serif; font-size: 30px; line-height: 1; }
+.validacion__cifra b.ok { color: var(--esmeralda); }
+.validacion__cifra b.regular { color: var(--oro); }
+.validacion__cifra span { font-size: 12.5px; color: var(--tenue); }
+.tramos { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 6px; }
+.tramos i { flex: 1; background: color-mix(in srgb, var(--esmeralda) 70%, #fff); border-radius: 4px 4px 0 0; }
+.tramos hr { position: absolute; left: 0; right: 0; margin: 0; border: 0; border-top: 2px dashed var(--esmeralda-osc); }
+.explica { margin: 0 0 8px; font-size: 13.5px; color: var(--pizarra-2); }
+
+.modo-barra { display: flex; }
+.leyenda-brecha { position: absolute; z-index: 4; left: 14px; bottom: 34px; padding: 10px 16px; display: grid; gap: 4px; min-width: 280px; font-size: 12.5px; }
+.leyenda-brecha b { font-size: 13px; }
+.aviso-motor { position: absolute; z-index: 5; left: 50%; top: 84px; transform: translateX(-50%); max-width: 520px; padding: 14px 18px; font-size: 14px; }
+
 @media (max-width: 860px) {
+  .seleccion { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 40svh; min-height: 0; border-radius: 22px 22px 0 0; }
   .nav { padding: 14px 16px; }
   .nav .boton--fantasma { display: none; }
   .tarjeta { top: auto; bottom: 64px; padding: 20px; }

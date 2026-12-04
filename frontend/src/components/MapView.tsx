@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { MapboxOverlay } from '@deck.gl/mapbox'
-import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
-import type { Analisis, Parcela, Pixel, Variable } from '../lib/types'
-import { VARIABLES, color } from '../lib/colors'
+import { GeoJsonLayer, PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
+import type { Analisis, Parcela, Pixel, PixelPot, Potencial, RecintoMapa, Variable, VarPot } from '../lib/types'
+import { COLOR_CLASE, RAMPA_BRECHA, VARIABLES, VARIABLES_POT, color, rangoNdvi } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
 
 export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
@@ -27,17 +27,46 @@ interface Props {
   // Lindes de los recintos SIGPAC de la zona visible (modo real)
   recintos?: { ref: string; anillo: number[][] }[]
   onMover?: (bbox: [number, number, number, number], zoom: number) => void
+  // Modo potencial (motor rápido): recintos coloreados por brecha, selección y resultado
+  recintosPot?: RecintoMapa[]
+  seleccion?: string[]
+  potencial?: Potencial | null
+  varPot?: VarPot
+  verZonas?: boolean
 }
 
-export interface Celda { pol: number[][]; orden: number; px: Pixel }
+export interface Celda<P = Pixel> { pol: number[][]; orden: number; px: P }
 
-export function celdas(px: Pixel[]): Celda[] {
+const n2 = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function tooltip({ object }: any) {
+  if (!object) return null
+  let html = ''
+  if (object.properties?.clase_nombre) {
+    const z = object.properties
+    html = `<b>Zona de mejora · brecha ${Math.round(z.brecha_media)} %</b><br>${n2(z.ha)} ha · NDVI ${n2(z.ndvi_medio)} de ${n2(z.potencial_medio)} posible`
+  } else if (object.px?.potencial != null) {
+    const p = object.px as PixelPot
+    html = `<b>Brecha ${Math.round(p.brecha)} %</b><br>NDVI de verano ${n2(p.ndvi_medio)} · potencial ${n2(p.potencial)}` +
+      `<br><span>Pendiente ${p.pendiente.toLocaleString('es-ES')}° · ${Math.round(p.altitud)} m</span>`
+  } else if (object.px) {
+    html = `<b>${VARIABLES.ndvi.formato(object.px.ndvi)}</b> NDVI` +
+      (object.px.ndmi != null ? ` · humedad ${VARIABLES.ndmi.formato(object.px.ndmi)}` : '') + '<br><span>Píxel de 10 × 10 m</span>'
+  } else if (object.anillo && 'brecha' in object) {
+    html = `<b>${object.cultivo ?? 'Cultivo ' + object.producto}</b><br>` +
+      (object.brecha == null ? 'Sin modelo para este cultivo' : `Brecha media ${Math.round(object.brecha)} % · ${Math.round(object.pct)} % del potencial`)
+  } else return null
+  return { html, className: 'tooltip-mapa',
+    style: { background: '#fbf8f1', color: '#1B2A2F', borderRadius: '10px', padding: '8px 10px', boxShadow: '0 6px 20px rgba(27,42,47,.18)' } }
+}
+
+export function celdas<P extends { lon: number; lat: number } = Pixel>(px: P[]): Celda<P>[] {
   if (!px.length) return []
   const lat0 = px[0].lat
   const dx = (LADO / (111320 * Math.cos((lat0 * Math.PI) / 180))) * 0.42 // medio lado con hueco entre columnas
   const dy = (LADO / 111320) * 0.42
   const proy = px.map((p) => p.lon * Math.cos((lat0 * Math.PI) / 180) + p.lat)
-  const min = Math.min(...proy), max = Math.max(...proy)
+  let min = Infinity, max = -Infinity
+  for (const v of proy) { if (v < min) min = v; if (v > max) max = v }
   return px.map((p, i) => ({
     px: p,
     orden: (proy[i] - min) / (max - min || 1),
@@ -49,7 +78,8 @@ export const anillo = (p: Parcela | null): number[][] =>
   !p ? [] : p.geometry.type === 'Polygon' ? p.geometry.coordinates[0] : p.geometry.coordinates[0][0]
 
 export default function MapView(props: Props) {
-  const { analisis, parcela, colorVar, alturaVar, progreso, vista3d, cinematica, interactivo = true, inicio } = props
+  const { analisis, parcela, colorVar, alturaVar, progreso, vista3d, cinematica, interactivo = true, inicio,
+    recintosPot, seleccion, potencial, varPot = 'brecha', verZonas = false } = props
   const caja = useRef<HTMLDivElement>(null)
   const mapa = useRef<maplibregl.Map | null>(null)
   const capa = useRef<MapboxOverlay | null>(null)
@@ -76,14 +106,7 @@ export default function MapView(props: Props) {
     const ov = new MapboxOverlay({
       interleaved: true,
       layers: [],
-      getTooltip: ({ object }: any) =>
-        object?.px && {
-          html: `<b>${VARIABLES.ndvi.formato(object.px.ndvi)}</b> NDVI` +
-            (object.px.ndmi != null ? ` · humedad ${VARIABLES.ndmi.formato(object.px.ndmi)}` : '') +
-            '<br><span>Píxel de 10 × 10 m</span>',
-          className: 'tooltip-mapa',
-          style: { background: '#fbf8f1', color: '#1B2A2F', borderRadius: '10px', padding: '8px 10px', boxShadow: '0 6px 20px rgba(27,42,47,.18)' },
-        },
+      getTooltip: tooltip,
     })
     m.addControl(ov as unknown as maplibregl.IControl)
     if (interactivo) m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
@@ -119,6 +142,20 @@ export default function MapView(props: Props) {
     m.easeTo({ pitch: vista3d ? 60 : 0, bearing: vista3d ? -30 : 0, duration: 900 })
   }, [vista3d])
 
+  // Potencial: encuadra todas las parcelas calculadas
+  useEffect(() => {
+    const m = mapa.current
+    if (!m || !potencial?.parcelas.length) return
+    let [x0, y0, x1, y1] = [180, 90, -180, -90]
+    for (const p of potencial.parcelas) {
+      if (!p.geometry) continue
+      for (const [x, y] of anillo(p as Parcela)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    }
+    if (x0 > x1) return
+    if (props.margen) m.setPadding(props.margen())
+    m.fitBounds([[x0, y0], [x1, y1]], { padding: 30, pitch: vista3d ? 55 : 0, bearing: vista3d ? -30 : 0, maxZoom: 16.8, duration: 1800 })
+  }, [potencial])
+
   useEffect(() => {
     if (!cinematica) return
     let raf = 0
@@ -134,7 +171,10 @@ export default function MapView(props: Props) {
 
   // ------------------------------------------------------------- capas deck.gl
   const lista = useMemo(() => celdas(analisis?.pixeles ?? []), [analisis])
-  const borde = anillo(analisis?.parcela ?? parcela)
+  const borde = useMemo(() => anillo(analisis?.parcela ?? parcela), [analisis, parcela])
+  const listaPot = useMemo(() => celdas<PixelPot>(potencial?.pixeles ?? []), [potencial])
+  const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
+  const elegidos = useMemo(() => new Set(seleccion ?? []), [seleccion])
 
   useEffect(() => {
     if (!capa.current) return
@@ -145,6 +185,45 @@ export default function MapView(props: Props) {
       return 1 - (1 - t) ** 3
     }
     const layers: any[] = []
+
+    // ---- modo potencial: recintos coloreados por su brecha precalculada
+    if (recintosPot?.length) {
+      const conResultado = !potencial
+      layers.push(new SolidPolygonLayer<RecintoMapa>({
+        id: 'recintos-pot', data: recintosPot, getPolygon: (d) => d.anillo as any, pickable: true,
+        getFillColor: (d) => d.brecha == null || !conResultado ? [255, 255, 255, 28] : [...color(RAMPA_BRECHA, d.brecha), 165] as any,
+        updateTriggers: { getFillColor: [conResultado] },
+      }))
+      layers.push(new PathLayer<RecintoMapa>({
+        id: 'recintos-pot-borde', data: recintosPot, getPath: (d) => d.anillo as any,
+        getColor: (d) => elegidos.has(d.ref) ? [255, 255, 255, 255] : [255, 250, 235, 120],
+        getWidth: (d) => elegidos.has(d.ref) ? 3.2 : 1, widthUnits: 'pixels',
+        updateTriggers: { getColor: [seleccion], getWidth: [seleccion] },
+      }))
+    }
+    if (potencial && listaPot.length) {
+      const v = VARIABLES_POT[varPot]
+      const [lo, hi] = rango
+      const rampa = v.rampa(lo, hi)
+      if (verZonas) {
+        layers.push(new GeoJsonLayer({
+          id: 'zonas', data: potencial.zonas as any, pickable: true, filled: true, stroked: true, extruded: vista3d,
+          getFillColor: (f: any) => [...COLOR_CLASE[f.properties.clase], Math.round(225 * crecer(0))] as any,
+          getElevation: (f: any) => (3 + f.properties.brecha_media * 1.1) * crecer(0),
+          getLineColor: [255, 255, 255, 230], getLineWidth: 2, lineWidthUnits: 'pixels',
+          material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [255, 255, 240] },
+          updateTriggers: { getFillColor: [progreso], getElevation: [progreso] },
+        }))
+      } else {
+        layers.push(new SolidPolygonLayer<Celda<PixelPot>>({
+          id: 'columnas-pot', data: listaPot, extruded: vista3d, pickable: true, getPolygon: (d) => d.pol as any,
+          getElevation: (d) => v.altura(v.valor(d.px), lo, hi) * ALTURA_MAX * crecer(d.orden) + 0.6,
+          getFillColor: (d) => [...color(rampa, v.valor(d.px)), Math.round(240 * crecer(d.orden))] as any,
+          material: { ambient: 0.62, diffuse: 0.55, shininess: 24, specularColor: [255, 255, 240] },
+          updateTriggers: { getElevation: [progreso, varPot], getFillColor: [progreso, varPot] },
+        }))
+      }
+    }
 
     if (props.recintos?.length) {
       layers.push(new PathLayer({
@@ -189,7 +268,8 @@ export default function MapView(props: Props) {
         const lat0 = a.parcela.centroide?.[1] ?? 40
         const k = Math.cos((lat0 * Math.PI) / 180)
         const proy = lista.map((c) => c.px.lon * k + c.px.lat)
-        const min = Math.min(...proy), max = Math.max(...proy)
+        let min = Infinity, max = -Infinity
+        for (const v of proy) { if (v < min) min = v; if (v > max) max = v }
         const s = min + (max - min) * Math.min(1, progreso)
         const largo = 0.006
         // recta lon*k + lat = s  →  dirección perpendicular a (k, 1)
@@ -207,7 +287,8 @@ export default function MapView(props: Props) {
       }
     }
     capa.current.setProps({ layers })
-  }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos])
+  }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos,
+    recintosPot, elegidos, potencial, listaPot, rango, varPot, verZonas])
 
   return <div ref={caja} className="mapa" />
 }

@@ -85,3 +85,19 @@ def demo():
     from .demo import generar
 
     return generar()
+
+
+# ----------------------------------------------------------------------------- motor rápido
+from .motor.api import router as _router_rapido  # noqa: E402
+
+app.include_router(_router_rapido)
+
+# App de escritorio: si la web está compilada (frontend/dist), el mismo servidor la sirve en
+# http://localhost:8000 y no hace falta nada más (ver GreenSat.bat).
+from pathlib import Path as _Path  # noqa: E402
+
+_WEB = _Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _WEB.is_dir():
+    from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+    app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")

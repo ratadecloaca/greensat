@@ -25,6 +25,13 @@ Trabajo académico · Ingeniería GIS · Universidad Politécnica de Madrid.
 - **Avisos y recomendaciones** con reglas agronómicas fijas y explicables.
 - **Tiempo y humedad**: lluvia de los últimos 30 días, previsión a 7 días y NDMI.
 
+## Motor rápido (potencial con la red neuronal, toda España)
+
+Modo **Potencial** del mapa: cada recinto coloreado por su margen de mejora y, al elegir parcelas,
+potencial, brecha píxel a píxel y zonas de mejora **al instante**. Todo se precalcula por provincia
+en el ordenador que hace de servidor (`Precalcular.bat 28 23` o `--todas`) y la app se abre con
+`GreenSat.bat`. Detalles en [docs/motor.md](docs/motor.md).
+
 ## Estructura
 
 ```

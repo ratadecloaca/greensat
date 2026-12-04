@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     cloud_score_threshold: float = 0.60  # Cloud Score+ (cs_cdf); más alto = más estricto
     history_start: str = "2017-04-01"    # inicio del histórico Sentinel-2 L2A
 
+    # --- Motor rápido (todo precalculado por provincia, ver greensat/motor) ---
+    motor_dir: str = "datos_motor"        # base SQLite + teselas ráster (varios GB con toda España)
+    motor_ndvi_desde: int = 2019          # primer verano del NDVI medio
+    motor_hilos_gee: int = 8              # teselas pedidas a la vez a Earth Engine
+    motor_hilos_sigpac: int = 12          # recuadros pedidos a la vez a SIGPAC
+
     # --- Web ---
     cors_origins: str = "http://localhost:5173,http://localhost:4173,https://ratadecloaca.github.io"
 

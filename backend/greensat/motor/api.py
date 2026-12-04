@@ -1,0 +1,68 @@
+"""Endpoints del motor rápido (/api/rapido/*). Solo leen la base local: responden al instante."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from .base import Base
+
+router = APIRouter(prefix="/api/rapido", tags=["motor rápido"])
+
+
+@lru_cache
+def base() -> Base:
+    return Base()
+
+
+class PotencialPeticion(BaseModel):
+    refs: list[str] = Field(..., min_length=1, max_length=200,
+                            description="Referencias SIGPAC 'prov:mun:agr:zona:pol:parc:rec'")
+
+
+@router.get("/estado")
+def estado():
+    """Provincias preparadas y modelos entrenados."""
+    from .consulta import estado as e
+
+    return e(base())
+
+
+@router.get("/parcela/punto")
+def parcela_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Query(..., ge=27.5, le=44)):
+    from .consulta import parcela_por_punto as f
+
+    p = f(base(), lon, lat)
+    if p is None:
+        raise HTTPException(404, "No hay ningún recinto con cultivo declarado en ese punto "
+                                 "(o su provincia aún no está preparada)")
+    return p
+
+
+@router.get("/parcela/referencia")
+def parcela_por_referencia(ref: str):
+    from .consulta import parcela_por_referencia as f
+
+    p = f(base(), ref)
+    if p is None:
+        raise HTTPException(404, "Esa referencia no está en la base (o su provincia aún no está preparada)")
+    return p
+
+
+@router.get("/recintos")
+def recintos(oeste: float, sur: float, este: float, norte: float):
+    """Recintos de la vista con su brecha precalculada (con zoom de pueblo o más cerca)."""
+    from .consulta import recintos_mapa
+
+    if (este - oeste) * (norte - sur) > 0.05:
+        raise HTTPException(400, "Zona demasiado grande: acerca más el mapa")
+    return recintos_mapa(base(), oeste, sur, este, norte)
+
+
+@router.post("/potencial")
+def potencial(pet: PotencialPeticion):
+    from .consulta import potencial as f
+
+    return f(base(), list(dict.fromkeys(pet.refs)))

@@ -1,4 +1,4 @@
-import type { Analisis, Parcela } from './types'
+import type { Analisis, Parcela, Potencial, RecintoMapa } from './types'
 
 // Sin VITE_API_URL la web funciona en MODO DEMOSTRACIÓN con datos simulados
 // (generados por backend/greensat/demo.py sobre un recinto real de Aranjuez).
@@ -7,6 +7,8 @@ import type { Analisis, Parcela } from './types'
 //   https://ratadecloaca.github.io/greensat/?api=demo                     (vuelve a la demo)
 function urlApi(): string | undefined {
   const env = import.meta.env.VITE_API_URL as string | undefined
+  // App de escritorio: la web la sirve el propio servidor (GreenSat.bat) → misma dirección
+  if (env === 'mismo') return location.origin
   try {
     const q = new URLSearchParams(location.search).get('api')
     if (q === 'demo') localStorage.removeItem('greensat-api')
@@ -121,4 +123,41 @@ export async function recintosEn(b: [number, number, number, number]): Promise<{
     ref: f.properties.ref,
     anillo: f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0],
   }))
+}
+
+// ------------------------------------------------------------------ motor rápido (todo precalculado)
+
+export interface EstadoMotor {
+  provincias: { provincia: number; nombre: string; pasos: string[]; lista: boolean; recintos?: number; modelos?: number }[]
+  modelos: { provincia: number; producto: number; cobertura: number }[]
+}
+
+export async function estadoMotor(): Promise<EstadoMotor | null> {
+  if (MODO_DEMO) return null
+  return pedir<EstadoMotor>('/api/rapido/estado').catch(() => null)
+}
+
+/** Recinto con cultivo declarado en ese punto, leído de la base local (al instante). */
+export async function parcelaRapida(lon: number, lat: number): Promise<Parcela | null> {
+  if (MODO_DEMO) return null
+  return pedir<Parcela>(`/api/rapido/parcela/punto?lon=${lon}&lat=${lat}`).catch(() => null)
+}
+
+/** Recintos de la vista con su brecha precalculada, para pintar el mapa. */
+export async function recintosRapido(b: [number, number, number, number]): Promise<RecintoMapa[]> {
+  if (MODO_DEMO) return []
+  const [oeste, sur, este, norte] = b
+  const r = await pedir<{ features: { geometry: { type: string; coordinates: any }; properties: Omit<RecintoMapa, 'anillo'> }[] }>(
+    `/api/rapido/recintos?oeste=${oeste}&sur=${sur}&este=${este}&norte=${norte}`)
+  return r.features.map((f) => ({
+    ...f.properties,
+    anillo: f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : f.geometry.coordinates[0][0],
+  }))
+}
+
+/** Potencial, brecha y zonas de las parcelas elegidas (modelos ya entrenados: menos de 1 s). */
+export async function potencialRapido(refs: string[]): Promise<Potencial> {
+  return pedir<Potencial>('/api/rapido/potencial', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refs }),
+  })
 }
