@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import MapView from './components/MapView'
 import FichaParcela from './components/FichaParcela'
-import FichaPotencial from './components/FichaPotencial'
 import SelectorCapas from './components/SelectorCapas'
-import SelectorPotencial from './components/SelectorPotencial'
+import PanelDiagnostico from './components/PanelDiagnostico'
+import { CAPAS_INICIO, CAPAS_RESULTADO, coloresCultivos, type Capas } from './lib/capas'
 import Seleccion from './components/Seleccion'
 import Buscador from './components/Buscador'
 import { Logo, Simbolo } from './components/Logo'
@@ -130,6 +130,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const [varPot, setVarPot] = useState<VarPot>('brecha')
   const [verZonas, setVerZonas] = useState(false)
   const [recintosPot, setRecintosPot] = useState<RecintoMapa[]>([])
+  const [capas, setCapas] = useState<Capas>(CAPAS_INICIO)
+  const [enfocar, setEnfocar] = useState<{ ref: string; n: number } | null>(null)
+  const cultivos = useMemo(() => coloresCultivos(recintosPot, potencial), [recintosPot, potencial])
+  useEffect(() => { setCapas(potencial ? CAPAS_RESULTADO : CAPAS_INICIO) }, [potencial])
   const [motor, setMotor] = useState<EstadoMotor | null>(null)
   const ultimaVista = useRef<{ b: [number, number, number, number]; z: number } | null>(null)
   const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
@@ -250,7 +254,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         recintos={modo === 'vigor' && !analisis ? recintos : []} onMover={alMover}
         recintosPot={modo === 'potencial' ? recintosPot : []}
         seleccion={modo === 'potencial' ? seleccion.map((p) => p.referencia_texto) : []}
-        potencial={modo === 'potencial' ? potencial : null} varPot={varPot} verZonas={verZonas}
+        potencial={modo === 'potencial' ? potencial : null} capas={capas} cultivos={cultivos} enfocar={enfocar}
         onClick={async (lon, lat) => {
           if (cargando) return
           if (modo === 'vigor') abrir(await parcelaPorPunto(lon, lat))
@@ -281,18 +285,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         <>
           <Seleccion lista={seleccion} potencial={potencial} cargando={cargando} maximo={MAX_PARCELAS}
             onQuitar={(p) => alternar(p)} onVaciar={() => { setSeleccion([]); setPotencial(null) }} onCalcular={calcular} />
-          {potencial ? (
-            <SelectorPotencial varPot={varPot} verZonas={verZonas} setVerZonas={setVerZonas}
-              vista3d={vista3d} setVista3d={setVista3d} rango={rango} />
-          ) : recintosPot.length > 0 && (
-            <div className="leyenda-brecha panel">
-              <b>Margen de mejora de cada recinto</b>
-              <div className="leyenda__barra" style={{ background: gradiente(RAMPA_BRECHA) }} />
-              <div className="leyenda__ext"><span>0 % · ya rinde como los mejores</span><span>40 % o más</span></div>
-            </div>
+          {(progreso >= 1.35 || !potencial) && (
+            <PanelDiagnostico pot={potencial} capas={capas} setCapas={setCapas} cultivos={cultivos} recintos={recintosPot}
+              rango={rango} onEnfocar={(ref) => setEnfocar((e) => ({ ref, n: (e?.n ?? 0) + 1 }))} onCerrar={() => setPotencial(null)} />
           )}
-          {potencial && progreso >= 1.35 && <FichaPotencial pot={potencial} onCerrar={() => setPotencial(null)}
-            varPot={varPot} setVarPot={setVarPot} verZonas={verZonas} setVerZonas={setVerZonas} />}
           {motor && !provinciasListas.length && (
             <div className="aviso-motor panel" role="status">
               <b>El motor aún no tiene ninguna provincia preparada.</b>
@@ -304,7 +300,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
             <div className="pista panel">
               <Simbolo size={26} />
               <span>{zoom < 13 ? `Acerca el mapa a una zona agrícola. Provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
-                : 'Toca las parcelas que quieras: cada recinto ya está coloreado por su margen de mejora'}</span>
+                : 'Toca las parcelas que quieras: cada color es un cultivo distinto'}</span>
             </div>
           )}
           {cargando && (

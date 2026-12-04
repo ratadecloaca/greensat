@@ -493,9 +493,61 @@ a { color: inherit; }
 .indicador--activo { border-color: currentColor; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .08); }
 .indicador__titulo { display: flex; align-items: center; gap: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
 .indicador__titulo i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.indicador__valor { font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.indicador__valor { font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .indicador small { font-size: 11px; opacity: .6; }
 .comparativa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; font-size: 13px; }
 .comparativa__barra { flex: 1 1 100%; height: 8px; border-radius: 99px; background: rgba(0, 0, 0, .08); overflow: hidden; }
 .comparativa__barra i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #98c25a, #1d6634); }
 .comparativa .boton { margin-left: auto; }
+
+/* Panel de diagnóstico (como el Experience Builder: Leyenda · Capas y tabla · Por cultivo) */
+.diag { position: absolute; z-index: 4; top: 76px; right: 14px; bottom: 34px; width: 390px; display: flex; flex-direction: column; overflow: hidden; animation: entra 0.4s both; }
+.diag__cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 16px 18px 8px; }
+.diag__cab h2 { font-size: 17px; line-height: 1.25; color: var(--pizarra); margin: 0 0 2px; }
+.diag .indicadores { margin: 4px 14px 8px; }
+.diag__pestanas { display: flex; gap: 4px; padding: 6px 14px 10px; border-bottom: 1px solid var(--arena-borde); }
+.diag__pestanas button { flex: 1; border: 0; border-radius: 99px; padding: 8px 6px; background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--tenue); cursor: pointer; }
+.diag__pestanas button:hover { color: var(--pizarra); background: var(--arena-clara); }
+.diag__pestanas button.activo { background: #0b62b8; color: #fff; }
+.diag__cuerpo { flex: 1; overflow-y: auto; padding: 4px 0 12px; }
+.diag__nota { padding: 4px 18px; }
+.diag__leyenda section { padding: 12px 18px; border-bottom: 1px solid var(--arena-borde); display: grid; gap: 8px; }
+.diag__leyenda h3 { margin: 0; font-size: 15px; color: var(--pizarra); }
+.diag__leyenda p { padding: 12px 18px; }
+.muestra--linde { width: 26px; height: 20px; border: 2px solid #2d3237; background: #fff; display: inline-block; clip-path: polygon(0 20%, 100% 100%, 100% 100%, 0 100%); }
+.fila-muestra { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.fila-muestra i, .lista-cultivos i, .tarjeta-cultivo header i, .punto { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
+.punto { width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.leyenda-rampa .leyenda__barra { height: 12px; }
+.lista-cultivos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.lista-cultivos li { display: flex; align-items: center; gap: 9px; }
+.lista-cultivos small { margin-left: auto; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.lista-capas { list-style: none; margin: 0; padding: 0; }
+.lista-capas li { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--arena-borde); }
+.lista-capas li > span { flex: 1; display: grid; }
+.lista-capas b { font-size: 14px; font-weight: 600; color: var(--pizarra); }
+.lista-capas small { font-size: 12px; color: var(--tenue); }
+.lista-capas li.apagada b { color: var(--tenue); }
+.ojo { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.lista-capas .icono { color: var(--tenue); }
+.lista-capas .icono--activo { color: #0b62b8; }
+.tabla-diag { margin: 12px 10px 0; font-size: 12.5px; }
+.tabla-diag table { width: 100%; border-collapse: collapse; }
+.tabla-diag th { text-align: left; font-weight: 700; color: var(--tenue); padding: 6px 5px; border-bottom: 1px solid var(--arena-borde); position: sticky; top: 0; background: var(--arena-clara, #fbf8f1); }
+.tabla-diag td { padding: 7px 5px; border-bottom: 1px solid var(--arena-borde); font-variant-numeric: tabular-nums; }
+.tabla-diag tbody tr { cursor: pointer; }
+.tabla-diag tbody tr:hover { background: rgba(11, 98, 184, .07); }
+.pildora { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 12px; color: #1d1d1d; }
+.tabla-diag__pie { padding: 8px 5px; color: var(--tenue); }
+.por-cultivo { display: grid; gap: 10px; padding: 10px 14px; }
+.tarjeta-cultivo { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--arena-clara, rgba(0,0,0,.03)); border: 1px solid var(--arena-borde); }
+.tarjeta-cultivo header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tarjeta-cultivo header small { margin-left: auto; color: var(--tenue); }
+.barras { display: grid; gap: 5px; font-size: 12.5px; }
+.barras > div { display: grid; grid-template-columns: 56px 1fr 40px; align-items: center; gap: 8px; }
+.barras .barras__pista { height: 8px; border-radius: 99px; background: rgba(0,0,0,.07); overflow: hidden; }
+.barras .barras__pista i { display: block; height: 100%; border-radius: 99px; }
+.barras em { font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
+@media (max-width: 860px) {
+  .diag { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 55svh; border-radius: 22px 22px 0 0; }
+}

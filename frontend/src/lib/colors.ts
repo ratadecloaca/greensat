@@ -1,7 +1,7 @@
 import type { Analisis, Pixel, PixelPot, Variable, VarPot } from './types'
 
-type Stop = [number, string]
-type RGB = [number, number, number]
+export type Stop = [number, string]
+export type RGB = [number, number, number]
 
 // NDVI: de tierra (suelo desnudo) a verde bosque. Evita el rojo-verde clásico,
 // se lee bien sobre fondo claro y es más amable para personas daltónicas.
@@ -16,7 +16,7 @@ export const RAMPA_NDMI: Stop[] = [[-0.2, '#a8682f'], [0.05, '#e6d9b5'], [0.25, 
 // % del máximo
 export const RAMPA_PCT: Stop[] = [[0, '#8a5a3b'], [40, '#c79a54'], [60, '#d9cf6b'], [80, '#98c25a'], [100, '#1d6634']]
 
-const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB
+export const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB
 
 export function color(rampa: Stop[], v: number): RGB {
   if (v <= rampa[0][0]) return hex(rampa[0][1])

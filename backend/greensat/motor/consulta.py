@@ -9,6 +9,8 @@ from collections import defaultdict
 from typing import Any
 
 import numpy as np
+from rasterio.features import geometry_mask
+from scipy.ndimage import distance_transform_edt
 from pyproj import Transformer
 from shapely import wkb
 from shapely.geometry import Point, mapping
@@ -137,7 +139,8 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             continue
         epsg = teselas[0][2]
         ida = Transformer.from_crs(4326, epsg, always_xy=True)
-        leido = leer_geometria(teselas, interior(proyectar(geom, ida)))
+        gp = proyectar(geom, ida)
+        leido = leer_geometria(teselas, gp)
         ok_ent = [IDX[e] for e in ENTRADAS]
         if leido is None:
             par["potencial"] = {"estado": "datos_insuficientes"}
@@ -145,20 +148,32 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             continue
         arr, validos, tr = leido
         validos &= np.isfinite(arr[[IDX["ndvi_medio"]] + ok_ent]).all(axis=0)
+        # Núcleo: sin la franja de 10 m del linde (caminos, lindes, vecina). Las cifras salen solo
+        # del núcleo; los píxeles del borde toman el valor del píxel del núcleo más cercano, así el
+        # mapa cubre toda la parcela sin bordes disparados.
+        dentro = interior(gp)
+        nucleo = validos & (~geometry_mask([dentro], out_shape=validos.shape, transform=tr) if dentro is not gp else True)
+        if not nucleo.any():
+            nucleo = validos
         if not validos.any():
             par["potencial"] = {"estado": "datos_insuficientes"}
             parcelas.append(par)
             continue
-        X = arr[ok_ent][:, validos].T.astype(np.float64)
-        ndvi = arr[IDX["ndvi_medio"]][validos].astype(np.float64)
+        X = arr[ok_ent][:, nucleo].T.astype(np.float64)
+        ndvi = arr[IDX["ndvi_medio"]][nucleo].astype(np.float64)
         pot = red.predecir(X)
         br = np.clip(100 * (pot - ndvi) / np.maximum(pot, 1e-6), 0, 100)
         g["_X"].append(X)
-
-        # rejillas para las zonas
         forma = validos.shape
         rej = {k: np.full(forma, np.nan) for k in ("b", "n", "p")}
-        rej["b"][validos], rej["n"][validos], rej["p"][validos] = br, ndvi, pot
+        rej["b"][nucleo], rej["n"][nucleo], rej["p"][nucleo] = br, ndvi, pot
+        borde = validos & ~nucleo
+        if borde.any():
+            _, (fi, ci) = distance_transform_edt(~nucleo, return_indices=True)
+            for k in rej:
+                rej[k][borde] = rej[k][fi[borde], ci[borde]]
+
+        # zonas y píxeles: toda la parcela (borde relleno)
         z = delinear(rej["b"], rej["n"], rej["p"], tr, epsg, par["geometry"])
         for zz in z:
             zz["properties"]["p"] = i
@@ -166,19 +181,20 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
 
         # píxeles (centros) para las columnas 3D
         filas_px, cols_px = np.nonzero(validos)
+        vb, vn, vp = rej["b"][validos], rej["n"][validos], rej["p"][validos]
         xs = tr.c + (cols_px + 0.5) * tr.a
         ys = tr.f + (filas_px + 0.5) * tr.e
         lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(xs, ys)
         a_ = {e: arr[IDX[e]][validos] for e in ("altitud", "pendiente", "twi")}
-        for k in range(len(pot)):
+        for k in range(len(vb)):
             pixeles.append({"p": i, "lon": round(float(lon[k]), 7), "lat": round(float(lat[k]), 7),
-                            "ndvi_medio": round(float(ndvi[k]), 3), "potencial": round(float(pot[k]), 3),
-                            "brecha": round(float(br[k]), 1), "altitud": round(float(a_["altitud"][k]), 1),
+                            "ndvi_medio": round(float(vn[k]), 3), "potencial": round(float(vp[k]), 3),
+                            "brecha": round(float(vb[k]), 1), "altitud": round(float(a_["altitud"][k]), 1),
                             "pendiente": round(float(a_["pendiente"][k]), 1), "twi": round(float(a_["twi"][k]), 2)})
         act, pm = float(ndvi.mean()), float(pot.mean())
         pct_alta = float(100 * np.mean(br >= 20))
         par["potencial"] = {
-            "grupo": g["id"], "estado": "ok", "n_pixeles": int(len(pot)), "ha_analizadas": round(len(pot) * 0.01, 2),
+            "grupo": g["id"], "estado": "ok", "n_pixeles": int(len(pot)), "ha_analizadas": round(int(validos.sum()) * 0.01, 2),
             "ndvi_medio": round(act, 3), "potencial_medio": round(pm, 3), "brecha_media": round(float(br.mean()), 1),
             "pct_del_potencial": round(min(100.0, 100 * act / pm), 1),
             "pct_superficie_brecha_alta": round(pct_alta, 1), "n_zonas": len(z),
@@ -208,7 +224,7 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
     media = lambda k: round(sum(r[k] * r["n_pixeles"] for r in con) / tot_px, 1) if tot_px else None  # noqa: E731
     return {
         "parcelas": parcelas, "grupos": salida_grupos,
-        "total": {"n_parcelas": len(refs), "n_analizadas": len(con), "ha_analizadas": round(tot_px * 0.01, 2),
+        "total": {"n_parcelas": len(refs), "n_analizadas": len(con), "ha_analizadas": round(sum(r["ha_analizadas"] for r in con), 2),
                   "brecha_media": media("brecha_media"), "pct_del_potencial": media("pct_del_potencial"),
                   "ndvi_medio": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None,
                   "potencial_medio": round(sum(r["potencial_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None},
