@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     motor_hilos_sigpac: int = 12          # recuadros pedidos a la vez a SIGPAC
     # Copia en la nube de las redes entrenadas (Supabase, proyecto greensat-motor).
     # La clave SECRETA (Supabase → Project Settings → API Keys → secret) va solo en .env, nunca en el repo.
-    supabase_motor_url: str = "https://rzbnrruswflusdspsecj.supabase.co"
+    supabase_motor_url: str = "https://begrsgqfzbdwtdjfneid.supabase.co"
     supabase_motor_clave: str = ""
 
     # --- Web ---

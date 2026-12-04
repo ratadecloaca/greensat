@@ -1,5 +1,5 @@
 -- GreenSat · motor rápido: copia en la nube de lo que entrena el servidor local.
--- Proyecto Supabase: greensat-motor (https://rzbnrruswflusdspsecj.supabase.co). Ya aplicado.
+-- Proyecto Supabase: greensat-motor (https://begrsgqfzbdwtdjfneid.supabase.co). Ya aplicado.
 -- Escribe solo el servidor (clave secreta en backend/.env). Leer es público: no hay datos personales.
 
 create table if not exists public.motor_provincias (
