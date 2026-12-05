@@ -118,7 +118,7 @@ GreenSat funciona **bajo demanda**: no hace falta descargar provincias ni imáge
 
 Pasos:
 
-1. Clona el repositorio y cambia a la rama `motor-rapido`.
+1. Clona el repositorio (`git clone https://github.com/ratadecloaca/greensat.git`).
 2. Pon tu proyecto de Google Earth Engine en `backend/.env` (`GREENSAT_GEE_PROJECT=...`) y autentícate una vez (`earthengine authenticate`).
 3. Abre **`GreenSat.bat`**: instala lo necesario, prepara la web y abre la portada.
 
