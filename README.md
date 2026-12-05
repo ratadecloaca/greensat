@@ -1,132 +1,336 @@
-# GreenSat 
-
-https://ratadecloaca.github.io/greensat/#
+# GreenSat
 
 **El vigor de tu parcela, visto desde el satélite.**
 
-GreenSat es una web para agricultores que muestra cómo de verde (índice NDVI) está una parcela
-agrícola comparada con las parcelas vecinas que tienen el mismo cultivo, y qué porcentaje le queda
-para llegar a su máximo nivel de vegetación. Incluye una capa social, *Agrofriends*, para encontrar
-agricultores cercanos y seguir sus novedades.
+GreenSat es una aplicación web para agricultores. Con imágenes Sentinel-2 muestra cómo de verde está una parcela (índice NDVI). Una red neuronal entrenada con parcelas del mismo cultivo calcula cuánto podría llegar a dar (**potencial**) y cuánto le falta (**brecha**), píxel a píxel y sobre el relieve en 3D. Incluye además *Agrofriends*, una red social para encontrar agricultores cercanos.
 
-Trabajo académico · Ingeniería GIS · Universidad Politécnica de Madrid.
+Trabajo académico · Diseño y Gestión de SIG · Ingeniería Geomática · Universidad Politécnica de Madrid.
+
+- Demo pública (modo demostración, datos simulados): https://ratadecloaca.github.io/greensat/
+- Repositorio: https://github.com/ratadecloaca/greensat (rama `main`)
+
+---
+
+## Índice
+
+1. [Qué hace](#qué-hace)
+2. [Instalación rápida (Windows)](#instalación-rápida-windows)
+3. [Cómo se usa](#cómo-se-usa)
+4. [Cómo funciona por dentro](#cómo-funciona-por-dentro)
+5. [Provincias entrenadas y entrenamiento anual](#provincias-entrenadas-y-entrenamiento-anual)
+6. [Instalación manual (Windows, macOS, Linux)](#instalación-manual-windows-macos-linux)
+7. [Configuración (`backend/.env`)](#configuración-backendenv)
+8. [Estructura del repositorio](#estructura-del-repositorio)
+9. [Tests](#tests)
+10. [Problemas frecuentes](#problemas-frecuentes)
+11. [Fuentes de datos y licencias](#fuentes-de-datos-y-licencias)
+12. [Equipo](#equipo)
+
+---
 
 ## Qué hace
 
-- **Portada cinematográfica**: la cámara desciende desde el espacio hasta una parcela real siguiendo el scroll,
-  explica el funcionamiento y recorre zonas de España (Valencia, Jaén, La Rioja) con agricultores ficticios.
-- **Elige tu parcela** haciendo clic en el mapa o con su referencia SIGPAC
-  (provincia · municipio · polígono · parcela · recinto).
-- **Escaneo 3D**: cada píxel de 10 × 10 m de Sentinel-2 se convierte en una columna. El usuario
-  elige qué representan el color y la altura: NDVI, diferencia con las vecinas, % del máximo o humedad (NDMI).
-- **Dos porcentajes**: frente al máximo histórico de la propia parcela (desde 2017) y frente a las
-  mejores vecinas actuales (percentil 95) con el **mismo cultivo declarado** en un radio de 3 km.
-- **Evolución de la campaña**: tu parcela frente a la mediana de tus vecinas y a tus años anteriores.
-- **Avisos y recomendaciones** con reglas agronómicas fijas y explicables.
-- **Tiempo y humedad**: lluvia de los últimos 30 días, previsión a 7 días y NDMI.
+La aplicación tiene tres partes:
 
-## Motor rápido (potencial con la red neuronal, toda España)
+| Parte | Qué ves |
+|---|---|
+| **Portada** | La cámara baja desde el espacio hasta una parcela real siguiendo el scroll. Explica el producto y recorre zonas de España de ejemplo. |
+| **Potencial** (vista principal) | Añades tus parcelas del Catastro y pulsas **Calcular**. Un satélite barre las parcelas sobre el relieve 3D y salen el **NDVI actual**, el **potencial** y la **brecha** por píxel. También ves las **zonas de mejora** y el resultado **por cultivo**. |
+| **Vigor** | Un recinto SIGPAC comparado con las parcelas vecinas del mismo cultivo declarado. Incluye la evolución de la campaña, avisos agronómicos, lluvia y humedad (NDMI). |
+| **Agrofriends** | Perfiles, seguimientos, publicaciones y chat entre agricultores (Supabase). |
 
-Modo **Potencial** del mapa: añades tus parcelas del Catastro, pulsas *Calcular* y sale el NDVI actual,
-el potencial y la brecha píxel a píxel, con el satélite barriendo las parcelas en 3D. Funciona **bajo demanda**:
-recintos SIGPAC, parcelas del Catastro y píxeles de Sentinel-2 se piden al momento y quedan en caché, y las
-redes neuronales (una por provincia y cultivo) se bajan de Supabase. Provincias entrenadas: **Álava, Albacete,
-Alicante y Madrid**; en el resto se usa la red más cercana del mismo cultivo. Detalles en [docs/motor.md](docs/motor.md).
+Al elegir parcelas en el mapa, cada parcela del Catastro aparece marcada según sea:
+- **declarada**: tiene recintos SIGPAC con cultivo declarado;
+- **sin declarar**: es rústica pero no tiene cultivo en SIGPAC;
+- **suelo urbano**.
 
-## Empezar en 3 pasos (Windows)
+---
 
-1. Instala [Python 3.11+](https://www.python.org/downloads/) (marca *Add to PATH*), [Node.js 20+](https://nodejs.org) y [Git](https://git-scm.com).
-2. `git clone https://github.com/ratadecloaca/greensat.git`
-3. Doble clic en **`GreenSat.bat`**. La primera vez instala todo, te pide el ID de tu proyecto de
-   Google Earth Engine e inicia sesión en Google (5–10 min). Las siguientes veces abre la web directamente
-   en http://localhost:8000.
+## Instalación rápida (Windows)
 
-## Estructura
+Necesitas:
 
-```
-backend/    API en Python (FastAPI) + Google Earth Engine + SIGPAC
-  greensat/
-    sigpac.py           cliente de la OGC API del FEGA (recintos y cultivo declarado)
-    gee.py              índices Sentinel-2 en Earth Engine (único módulo que usa GEE)
-    metrics.py          cálculos puros: percentiles, % del máximo, fase, tendencia
-    recommendations.py  reglas de avisos y recomendaciones
-    weather.py          lluvia y temperatura (Open-Meteo)
-    analysis.py         orquesta el análisis completo
-    demo.py             datos de demostración (simulados) sobre un recinto real
-    api.py              endpoints REST
-  tests/                pytest (sin conexión: SIGPAC simulado con respx)
-frontend/   web (React + MapLibre + deck.gl)
-docs/       requisitos, arquitectura, metodología y fuentes
+1. **[Python 3.11 o 3.12](https://www.python.org/downloads/)**: al instalar, marca *Add python.exe to PATH*.
+2. **[Node.js 20 o superior](https://nodejs.org)** (versión LTS).
+3. **[Git](https://git-scm.com)**.
+4. Una **cuenta de Google con un proyecto de Earth Engine**. Es gratis para uso académico: regístrate en https://code.earthengine.google.com/register y apunta el **ID del proyecto** (por ejemplo `mi-proyecto-123`).
+
+Después:
+
+```bat
+git clone https://github.com/ratadecloaca/greensat.git
+cd greensat
+GreenSat.bat
 ```
 
-## Puesta en marcha
+(o doble clic en **`GreenSat.bat`** desde el Explorador)
 
-### Web en modo demostración (sin backend)
+**La primera vez** (5–10 minutos) el script hace esto solo:
+1. Crea el entorno de Python (`backend\.venv`) e instala las dependencias.
+2. Te pide el **ID de tu proyecto de Earth Engine** y lo guarda en `backend\.env`.
+3. Abre el navegador para que inicies sesión en Google (`earthengine authenticate`).
+4. Genera los datos de la portada y compila la web (`npm install` y `npm run build`).
+5. Arranca el servidor y abre **http://localhost:8000** en el navegador.
+
+**Las siguientes veces**, `GreenSat.bat` arranca en segundos y abre la portada. Si ya estaba en marcha, solo abre el navegador.
+
+> No cierres la ventana negra de `GreenSat.bat` mientras uses la aplicación: al cerrarla se para el servidor.
+
+No hace falta entrenar nada ni descargar datos: las redes neuronales ya entrenadas se bajan solas de Supabase (ver [cómo funciona](#cómo-funciona-por-dentro)).
+
+---
+
+## Cómo se usa
+
+1. Desde la portada, entra en la aplicación.
+2. **Acerca el mapa** a tus parcelas (a partir de cierto zoom aparecen las del Catastro). También puedes buscar por **referencia catastral** en el panel *Mis parcelas*.
+3. **Haz clic en las parcelas** para añadirlas; puedes elegir varias. Vuelve a hacer clic para quitarlas.
+4. Pulsa **Calcular**. La primera vez en una zona tarda unos segundos (se piden los píxeles del satélite); después responde al instante.
+5. En el panel de resultados:
+   - las tarjetas **Actual / Potencial / Brecha** cambian lo que pintan las columnas 3D;
+   - **Zonas de mejora** agrupa las áreas con más brecha;
+   - **Por cultivo** da el resumen de cada cultivo;
+   - al elegir una parcela de la lista se filtra solo esa; **Ver todas juntas** vuelve al total.
+
+Si un cultivo no tiene datos suficientes en ningún sitio de España, la aplicación lo indica en el panel. Lo mismo si no hay conexión con Earth Engine.
+
+---
+
+## Cómo funciona por dentro
+
+```
+Navegador (React + MapLibre)                       http://localhost:8000
+        │
+        ▼
+FastAPI  backend/greensat/api.py  ── sirve también la web compilada (frontend/dist)
+   ├── /api/...            Vigor: sigpac.py · gee.py · weather.py · analysis.py
+   └── /api/rapido/...     Potencial: backend/greensat/motor/
+           ├── catastro.py   parcelas del Catastro (WFS INSPIRE)
+           ├── recintos.py   recintos SIGPAC con cultivo declarado (OGC API del FEGA)
+           ├── teselas.py    píxeles Sentinel-2 + relieve + clima (Earth Engine)
+           ├── consulta.py   potencial y brecha por píxel, zonas de mejora
+           ├── radio.py      red al momento para cultivos raros (radio ampliado)
+           ├── nube.py       redes y muestras en Supabase
+           └── base.py       caché local SQLite (backend/datos_motor/)
+```
+
+### Todo bajo demanda
+
+No se descargan provincias enteras. Cada dato se pide **la primera vez que hace falta** y se guarda en la caché local `backend/datos_motor/`. Esa caché ocupa unos MB y se puede borrar cuando quieras; se vuelve a llenar sola.
+
+| Dato | Cuándo se pide | De dónde |
+|---|---|---|
+| Parcelas del Catastro | Al acercar el mapa | WFS INSPIRE del Catastro |
+| Recintos SIGPAC | Al acercar el mapa (celdas de ~1 km) | OGC API del FEGA |
+| Píxeles del satélite | Al pulsar *Calcular* (teselas de 1 km) | Google Earth Engine (con tu proyecto) |
+| Redes neuronales | Al calcular un cultivo de una provincia | Supabase (lectura pública) |
+
+### La red neuronal
+
+Es la misma arquitectura que la herramienta `RedNeuronal.pyt` del proyecto de ArcGIS:
+- 7 entradas → 8 neuronas *tanh* → 1 salida;
+- pérdida *pinball* con τ = 0,90 (aprende el NDVI que alcanzan las mejores parcelas en esas condiciones).
+
+**Entradas por píxel:** altitud, pendiente, orientación (coseno y seno), índice topográfico de humedad (TWI), temperatura media y lluvia anual.
+
+**Salida:** el **NDVI potencial**. La **brecha** es la diferencia entre el potencial y el NDVI medio de los veranos desde 2019.
+
+Hay una red **por provincia y cultivo**. Para elegir la red de un cultivo se prueba en este orden:
+1. La de su provincia (local o bajada de Supabase).
+2. Una entrenada al momento con muestras del mismo cultivo de otras provincias, ampliando el radio: 50, 100, 200, 400 km y toda España.
+3. La de la provincia más cercana que tenga ese cultivo.
+4. Si no hay nada en ninguna parte, la aplicación lo indica.
+
+Detalle de la metodología y diferencias con el flujo de ArcGIS: [docs/motor.md](docs/motor.md).
+
+---
+
+## Provincias entrenadas y entrenamiento anual
+
+Redes ya entrenadas y subidas a Supabase (campaña 2026):
+
+| Provincia | Redes (cultivos) |
+|---|---|
+| 01 Álava | 36 |
+| 02 Albacete | 80 |
+| 03 Alicante | 56 |
+| 28 Madrid | 38 |
+
+En el resto de España la aplicación funciona igual, pero usa la red de la provincia más cercana con ese cultivo. Para la demostración conviene usar parcelas de estas cuatro provincias.
+
+**El equipo no tiene que entrenar.** El entrenamiento lo hace una sola persona, una vez al año (después del 15 de septiembre, cuando ya hay imágenes del verano):
+
+```bat
+Precalcular.bat 45 13          :: entrenar provincias concretas (Toledo y Ciudad Real)
+Precalcular.bat --estado       :: qué provincias están entrenadas
+Entrenar_Espana.bat            :: todas las provincias; se puede cerrar y sigue donde lo dejó
+```
+
+Por cada provincia:
+1. Baja los recintos SIGPAC a una base temporal.
+2. Pide a Earth Engine una muestra de píxeles de hasta 250 recintos por cultivo.
+3. Entrena una red por cultivo.
+4. Sube las redes y las muestras a Supabase. Para subir hace falta la **clave secreta** de Supabase en `backend\.env` (ver abajo).
+
+> **Estado:** el entrenamiento con muestras funciona con lotes pequeños de recintos, pero todavía no se ha completado ninguna provincia entera con este método. Las cuatro provincias de la tabla se entrenaron con el método anterior (descarga completa de la provincia).
+
+Para entrenar con PyTorch, como el script original, instala además las dependencias de entrenamiento:
+
+```bat
+backend\.venv\Scripts\pip install -r backend\requirements-entrenamiento.txt --index-url https://download.pytorch.org/whl/cpu
+```
+
+Sin PyTorch se entrena la misma red con NumPy.
+
+---
+
+## Instalación manual (Windows, macOS, Linux)
 
 ```bash
-cd frontend
+git clone https://github.com/ratadecloaca/greensat.git
+cd greensat
+
+# 1. Backend
+cd backend
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                 # Windows: copy .env.example .env  → pon tu GREENSAT_GEE_PROJECT
+earthengine authenticate             # una vez
+
+# 2. Web
+cd ../frontend
 npm install
-npm run demo         # genera public/demo/*.json (necesita Python con shapely, httpx y pydantic-settings)
-npm run dev          # http://localhost:5173
+npm run demo                         # datos de la portada (frontend/public/demo)
+VITE_API_URL=mismo npm run build     # Windows (cmd): set VITE_API_URL=mismo && npm run build
+
+# 3. Arrancar (sirve la API y la web en http://localhost:8000)
+cd ../backend
+uvicorn greensat.api:app --port 8000
 ```
 
-Sin `VITE_API_URL`, la web usa `public/demo/analisis.json`: geometría **real** de un recinto de
-Aranjuez y valores **simulados** (siempre señalados en pantalla).
+**Desarrollo de la web con recarga automática:**
+1. Con el backend arrancado, crea `frontend/.env.local` con `VITE_API_URL=http://localhost:8000`.
+2. Ejecuta `npm run dev`.
+3. Abre http://localhost:5173.
 
-### Backend con datos reales
+**Sin `VITE_API_URL`**, la web funciona en **modo demostración**: geometría real de un recinto de Aranjuez y valores simulados, siempre señalados en pantalla. Así se publica en GitHub Pages.
+
+---
+
+## Configuración (`backend/.env`)
+
+Copia `backend/.env.example` a `backend/.env` (`GreenSat.bat` lo hace solo). **`.env` nunca se sube al repositorio.**
+
+| Variable | Obligatoria | Para qué |
+|---|---|---|
+| `GREENSAT_GEE_PROJECT` | Sí | ID de tu proyecto de Google Earth Engine |
+| `GREENSAT_GEE_SERVICE_ACCOUNT_KEY` | No | Ruta a la clave JSON de una cuenta de servicio, **fuera** del repositorio. Vacío = usa `earthengine authenticate` |
+| `GREENSAT_CORS_ORIGINS` | No | Orígenes permitidos para la web en desarrollo (por defecto `http://localhost:5173`) |
+| `GREENSAT_SUPABASE_MOTOR_CLAVE` | Solo para entrenar | Clave **secreta** de Supabase para subir redes. La lectura ya funciona con la clave pública incluida en el código |
+| `GREENSAT_MOTOR_DIR` | No | Carpeta de la caché del motor (por defecto `backend/datos_motor`) |
+
+> **Nunca subas claves al repositorio** (`.env`, JSON de cuentas de servicio, la clave secreta de Supabase). `.gitignore` ya los excluye.
+
+---
+
+## Estructura del repositorio
+
+```
+GreenSat.bat              arranca la aplicación (instala todo la primera vez)
+Precalcular.bat           entrena provincias concretas (una persona, una vez al año)
+Entrenar_Espana.bat       entrena todas las provincias (se reanuda solo)
+
+backend/                  API en Python (FastAPI)
+  greensat/
+    api.py                endpoints REST y servidor de la web compilada
+    config.py             configuración (lee backend/.env)
+    sigpac.py             cliente de la OGC API del FEGA
+    gee.py                índices Sentinel-2 en Earth Engine (vista Vigor)
+    metrics.py            cálculos puros: percentiles, % del máximo, tendencia
+    recommendations.py    avisos y recomendaciones agronómicas
+    weather.py            lluvia y temperatura (Open-Meteo)
+    analysis.py           análisis completo de la vista Vigor
+    demo.py               datos de demostración (portada y modo demo)
+    motor/                vista Potencial: red neuronal bajo demanda (ver arriba)
+      muestras.py         entrenamiento con muestras de Earth Engine
+      precalcular.py      entrenamiento por provincias (lo usan los .bat)
+      red.py              la red (PyTorch o NumPy)
+      zonas.py            zonas de mejora (reclasificar, filtro mayoritario, polígonos)
+  tests/                  pytest (sin conexión: SIGPAC, Earth Engine y Supabase simulados)
+  probar_gee.py           prueba paso a paso de Earth Engine con una parcela real
+  requirements.txt        dependencias
+  requirements-entrenamiento.txt   PyTorch (opcional, para entrenar)
+
+frontend/                 web (React + TypeScript + Vite + MapLibre + deck.gl)
+  src/App.tsx             vistas y flujo principal
+  src/components/         Portada, MapView, MisParcelas, PanelResultado, Agrofriends…
+  src/lib/                llamadas a la API, capas del mapa, tipos
+
+supabase/                 base de datos de Agrofriends y tablas del motor (SQL)
+docs/                     requisitos, arquitectura, metodología, motor y licencias
+.github/workflows/        tests del backend y publicación de la demo en GitHub Pages
+```
+
+Más documentación:
+- [docs/arquitectura.md](docs/arquitectura.md): arquitectura y decisiones de diseño.
+- [docs/metodologia.md](docs/metodologia.md): metodología de la vista Vigor.
+- [docs/motor.md](docs/motor.md): red neuronal, entrenamiento y diferencias con ArcGIS.
+- [docs/requisitos.md](docs/requisitos.md): requisitos.
+- [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md): fuentes y licencias.
+- [supabase/README.md](supabase/README.md): instalación de la base de datos de Agrofriends.
+
+---
+
+## Tests
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env              # y rellena GREENSAT_GEE_PROJECT
-earthengine authenticate          # una vez, con la cuenta UPM que tiene el proyecto GEE
-uvicorn greensat.api:app --reload # http://localhost:8000/docs
-pytest                            # tests
+.venv\Scripts\python -m pytest -q      # macOS/Linux: .venv/bin/python -m pytest -q
 ```
 
-Después, en `frontend/.env.local`:
+No necesitan internet ni Earth Engine: los servicios externos están simulados. También se ejecutan solos en GitHub Actions en cada *push*.
 
-```
-VITE_API_URL=http://localhost:8000
-```
+---
 
-> **Nunca subas claves al repositorio.** La clave JSON de la cuenta de servicio de Earth Engine
-> va fuera del repo y se indica con `GREENSAT_GEE_SERVICE_ACCOUNT_KEY`. `.gitignore` ya excluye
-> `*.json` de claves y `.env`.
+## Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| `python` no se reconoce | Reinstala Python marcando *Add python.exe to PATH* y abre una consola nueva |
+| `npm` no se reconoce | Instala Node.js LTS y abre una consola nueva |
+| Error de Earth Engine (*not registered*, *project not found*) | Comprueba `GREENSAT_GEE_PROJECT` en `backend\.env` y que el proyecto esté registrado para Earth Engine. Repite `backend\.venv\Scripts\earthengine authenticate` |
+| La portada sale en blanco | Borra `frontend\dist` y `frontend\public\demo` y vuelve a abrir `GreenSat.bat` (los regenera) |
+| *Puerto 8000 en uso* | Ya hay un GreenSat abierto: usa esa ventana o ciérrala antes |
+| *No se pudo conectar con el satélite* | Sin internet o Earth Engine no responde: revisa la conexión y vuelve a calcular |
+| He cambiado el código de la web y no se ve | Borra `frontend\dist` y vuelve a abrir `GreenSat.bat` (recompila) |
+| Quiero empezar de cero | Borra `backend\datos_motor` (la caché); se vuelve a llenar sola |
+
+---
 
 ## Fuentes de datos y licencias
 
 | Dato | Fuente | Licencia |
 |---|---|---|
 | Recintos y cultivo declarado | FEGA – SIGPAC (OGC API) | CC BY 4.0 · "© FEGA O.A." |
+| Parcelas catastrales | Dirección General del Catastro (WFS INSPIRE) | Licencia de uso del Catastro (cita de la fuente) |
 | Imágenes | Copernicus Sentinel-2 L2A vía Google Earth Engine | Datos Copernicus libres |
 | Máscara de nubes | Google Cloud Score+ | Catálogo de Earth Engine |
+| Relieve | Copernicus DEM GLO-30 · MERIT Hydro (área drenada, TWI) | Copernicus libre · CC BY-NC 4.0 |
+| Clima medio | WorldClim 1 | Uso académico |
+| Relieve 3D del mapa | Terrain Tiles (AWS Open Data) | Varias fuentes abiertas |
 | Ortofoto de fondo | PNOA – IGN | CC BY 4.0 · "PNOA cedido por © IGN" |
 | Mosaico de vistas lejanas | Sentinel-2 cloudless 2020 – EOX | CC BY-NC-SA 4.0 |
 | Meteorología | Open-Meteo | Uso no comercial |
 
 Más detalle en [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md).
 
-## Para el equipo: usar GreenSat sin entrenar nada
+---
 
-GreenSat funciona **bajo demanda**: no hace falta descargar provincias ni imágenes.
+## Equipo
 
-- **Redes neuronales**: están en **Supabase** (una por provincia y cultivo, unos KB). La app baja solo las que necesita.
-- **Recintos SIGPAC y parcelas del Catastro**: se piden por internet la primera vez que miras una zona y quedan en caché.
-- **Imagen de satélite**: al pulsar *Calcular* se piden a Earth Engine solo los píxeles de tus parcelas (2–10 s) y quedan en caché.
-
-Pasos:
-
-1. Clona el repositorio (`git clone https://github.com/ratadecloaca/greensat.git`).
-2. Pon tu proyecto de Google Earth Engine en `backend/.env` (`GREENSAT_GEE_PROJECT=...`) y autentícate una vez (`earthengine authenticate`).
-3. Abre **`GreenSat.bat`**: instala lo necesario, prepara la web y abre la portada.
-
-Si un cultivo no tiene red en tu provincia (pocas parcelas), se entrena al momento con las muestras guardadas de ese cultivo en otras provincias, ampliando el radio (50, 100, 200, 400 km, toda España). Si tampoco hay, se usa la red de la provincia más cercana con ese cultivo. Si no hay datos en ninguna parte, la app lo dice.
-
-| Archivo | Para qué |
+| Persona | Parte |
 |---|---|
-| `GreenSat.bat` | Arranca la aplicación (si ya está en marcha, solo abre el navegador) |
-| `Entrenar_Espana.bat` | Solo una vez al año (lo hace una persona): entrena todas las provincias con muestras de Earth Engine y las sube a Supabase. Se reanuda solo |
-
-Para la presentación conviene abrir antes las zonas de demo y pulsar *Calcular*, así quedan en caché y responden al instante aunque falle la conexión.
+| Carlos | Lógica, red neuronal, cálculos, servidor (backend) y bases de datos |
+| Celeste | Web (frontend) |
+| Tercer miembro | Producto, calidad y lanzamiento |

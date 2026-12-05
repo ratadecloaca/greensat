@@ -315,28 +315,6 @@ def test_modelos_de_la_nube_evitan_reentrenar(tmp_path, monkeypatch):
     assert not pc.modelos_de_la_nube(base, 23)  # sin modelos en la nube: se entrena aquí
 
 
-def test_compartir_exporta_e_importa_igual(base_lista, tmp_path, monkeypatch):
-    """Un compañero importa el zip y obtiene exactamente el mismo análisis, sin descargar ni entrenar."""
-    from greensat.config import get_settings
-    from greensat.motor import compartir
-    from greensat.motor.consulta import potencial
-
-    with base_lista.con() as c:
-        ref = c.execute("SELECT ref FROM recintos ORDER BY id LIMIT 1").fetchone()[0]
-    antes = potencial(base_lista, [ref])["total"]
-    for paso in ("recintos", "teselas", "resultados"):
-        base_lista.marcar(PROV, paso)
-    monkeypatch.setattr(compartir, "Base", lambda: base_lista)
-    z = compartir.exportar(destino=tmp_path / "zip")
-    otra = tmp_path / "companero"
-    monkeypatch.setattr(get_settings(), "motor_dir", str(otra))
-    monkeypatch.setattr(compartir, "Base", lambda: Base(otra / "motor.sqlite"))
-    compartir.importar(z)
-    despues = potencial(Base(otra / "motor.sqlite"), [ref])["total"]
-    assert despues == antes
-
-
-
 def test_muestras_compactas_y_radio(tmp_path):
     """Las muestras se guardan comprimidas (float16) y bastan para entrenar la red de radio ampliado."""
     from greensat.motor import muestras as mu

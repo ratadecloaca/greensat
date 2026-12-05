@@ -40,7 +40,8 @@ OBJETIVO_PIXELES = 30000        # píxeles de entrenamiento por cultivo
 MIN_RECINTOS = 30               # para entrenar la red de la provincia
 MIN_PIXELES = 1500
 GUARDAR_FILAS = 2000            # filas de muestra que se guardan para el radio ampliado
-POR_PETICION = 150              # recintos por petición a Earth Engine
+POR_PETICION = 8                # recintos por petición (lotes grandes se quedaban colgados en Earth Engine)
+PLAZO_S = 180                   # tiempo máximo de una petición; si se pasa se reintenta
 COLS = ["ndvi_medio"] + ENTRADAS
 
 ESQUEMA = """
@@ -147,27 +148,27 @@ def _pedir(lote: list[dict], epsg: int):
                           seed=7, tileScale=4, geometries=False).map(lambda s: s.set({"p": f.get("p"), "r": f.get("r")}))
 
     nombres = [n for n, _ in BANDAS] + ["p", "r"]
-    feats, token = [], None
-    while True:  # sin pandas: JSON paginado
-        pet = {"expression": fc.map(una).flatten(), "pageSize": 5000}
-        if token:
-            pet["pageToken"] = token
-        res = ee.data.computeFeatures(pet)
-        feats += res.get("features", [])
-        token = res.get("nextPageToken")
-        if not token:
-            break
-    return np.array([[f["properties"].get(n, NODATA) for n in nombres] for f in feats], dtype=np.float64).reshape(-1, len(nombres))
+    # reduceColumns + getInfo: una lista de filas. (computeFeatures con estas geometrías se quedaba colgado.)
+    filas = fc.map(una).flatten().reduceColumns(ee.Reducer.toList(len(nombres)), nombres).get("list").getInfo()
+    return np.array(filas, dtype=np.float64).reshape(-1, len(nombres))
 
 
-def muestrear(filas: list[tuple], epsg: int, log: Callable[[str], Any] = print, hilos: int = 8,
+def muestrear(filas: list[tuple], epsg: int, log: Callable[[str], Any] = print, hilos: int = 16,
               semilla: int = 0) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """{producto: (valores (n, 8), xy (n, 2), rid (n,))} con píxeles válidos del núcleo de los recintos."""
     rng = np.random.default_rng(semilla)
     elegidos = _elegir(filas, rng)
     feats = _features(elegidos, epsg)
     centro = {f["r"]: (f["lon"], f["lat"]) for f in feats}
+    # lotes de recintos CERCANOS (caja pequeña → imagen pequeña en Earth Engine)
+    feats.sort(key=lambda f: (round(f["lat"] / 0.05), f["lon"] if round(f["lat"] / 0.05) % 2 else -f["lon"]))
     lotes = [feats[i:i + POR_PETICION] for i in range(0, len(feats), POR_PETICION)]
+    try:
+        import ee
+
+        ee.data.setDeadline(PLAZO_S * 1000)
+    except Exception:  # noqa: BLE001
+        pass
     log(f"   {len(elegidos)} cultivos · {len(feats)} recintos de muestra · {len(lotes)} peticiones a Earth Engine")
     t0 = time.time()
     partes = []
@@ -186,7 +187,7 @@ def muestrear(filas: list[tuple], epsg: int, log: Callable[[str], Any] = print, 
         for i, df in enumerate(ex.map(seguro, lotes), 1):
             if df is not None and len(df):
                 partes.append(df)
-            if i % 10 == 0:
+            if i % 100 == 0:
                 log(f"   . {i}/{len(lotes)} peticiones · {time.time() - t0:.0f} s")
     if not partes:
         return {}

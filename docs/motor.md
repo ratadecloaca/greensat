@@ -25,6 +25,9 @@ Sin PyTorch se entrena la misma red con NumPy.
 | Red | Una por cultivo con la arquitectura de `RedNeuronal.pyt` (8 neuronas tanh, pinball τ = 0,90). Validación 80/20 con cobertura | `RedNeuronal.pyt` · *Por cultivo* |
 | Subida | Redes y muestras compactas (float16) a Supabase | — |
 
+Las peticiones a Earth Engine van en lotes de 8 recintos cercanos (16 en paralelo, con un plazo máximo
+por petición): los lotes de cientos de recintos se quedaban colgados en el servidor.
+
 **Actualización anual** (después del 15 de septiembre): `Precalcular.bat --todas --anual`.
 
 ## En cada consulta (`backend/greensat/motor/consulta.py`)

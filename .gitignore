@@ -25,8 +25,7 @@ package-lock.json
 # Caché de Earth Engine
 backend/.cache/
 
-# Datos del motor (GB): se comparten aparte (zip en GitHub Releases / Drive), nunca en el repositorio
+# Caché local del motor (recintos, píxeles y redes descargados): se regenera sola
 backend/datos_motor/
-backend/datos_compartir/
 backend/*.log
 backend/estado.txt
