@@ -73,7 +73,7 @@ a { color: inherit; }
 .relato__mapa { position: fixed; inset: 0; z-index: 0; }
 .relato__velo { position: fixed; inset: 0; z-index: 1; pointer-events: none;
   background: radial-gradient(ellipse at 50% 45%, rgba(27, 42, 47, 0.25) 0%, rgba(27, 42, 47, 0.78) 75%); }
-.relato { position: relative; z-index: 2; height: 2030vh; }
+.relato { position: relative; z-index: 2; height: 1000vh; }
 .nav { position: fixed; z-index: 10; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px max(4vw, 18px);
   background: linear-gradient(180deg, rgba(27, 42, 47, 0.55), rgba(27, 42, 47, 0)); }
 .nav__enlaces { display: flex; align-items: center; gap: 10px; }
@@ -311,6 +311,45 @@ a { color: inherit; }
 .boton-agro { position: relative; }
 .boton-agro .contador { position: absolute; top: -5px; right: -6px; }
 
+/* ---------------------------------------------------------------- modo Buscar (Agrofriends en el mapa) */
+.boton-agro--on { background: var(--oro); color: var(--pizarra); border-color: var(--oro-osc); }
+.pin { display: grid; justify-items: center; border: 0; background: none; padding: 0; cursor: pointer; transition: transform 0.25s cubic-bezier(.2,.9,.3,1.3); transform-origin: bottom center; }
+.pin__cara { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--esmeralda); color: #fff;
+  font: 800 15px Manrope, sans-serif; border: 3px solid #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.pin__cara img { width: 100%; height: 100%; object-fit: cover; }
+.pin__punta { width: 12px; height: 8px; margin-top: -1px; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+.pin:hover { transform: scale(1.08); }
+.pin--sel { transform: scale(1.28); z-index: 5; }
+.pin--sel .pin__cara { border-color: var(--oro); }
+.pin--yo { cursor: default; }
+.pin--yo .pin__cara { width: 40px; height: 40px; background: var(--oro); color: var(--pizarra); font-size: 13px; }
+
+.buscar { position: absolute; z-index: 6; top: 76px; left: 14px; bottom: 34px; width: 350px; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; animation: entraIzq 0.35s both; }
+@keyframes entraIzq { from { opacity: 0; transform: translateX(-16px); } }
+.buscar__asa { display: none; }
+.buscar__cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 18px 18px 10px; }
+.buscar__cab h2 { font-size: 26px; }
+.buscar__lista { list-style: none; margin: 0; padding: 0 8px; flex: 1; overflow-y: auto; }
+.buscar__lista li + li { border-top: 1px solid var(--arena-borde); }
+.buscar__lista button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; background: none; text-align: left; border-radius: 12px; }
+.buscar__lista button:hover { background: var(--arena-clara); }
+.buscar__nombre { flex: 1; display: grid; min-width: 0; }
+.buscar__nombre b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.buscar__nombre small, .buscar__dist { color: var(--tenue); font-size: 13px; }
+.buscar__dist { white-space: nowrap; }
+.buscar__vacio { padding: 0 18px; color: var(--tenue); }
+.buscar__pie { display: grid; gap: 6px; padding: 12px 18px 16px; border-top: 1px solid var(--arena-borde); font-size: 12.5px; color: var(--tenue); }
+.buscar__ficha { display: grid; align-content: start; gap: 4px; overflow-y: auto; }
+.buscar__persona { display: flex; align-items: center; gap: 14px; padding: 6px 18px 14px; }
+.buscar__persona h2 { font-size: 22px; line-height: 1.15; }
+.buscar__acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 18px 14px; }
+.accion { display: grid; justify-items: center; gap: 4px; padding: 12px 6px; border: 0; border-radius: 14px; background: var(--arena-clara); color: var(--esmeralda); font-weight: 700; font-size: 13px; }
+.accion svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.accion:hover:not(:disabled) { background: #fff; }
+.accion:disabled { color: var(--tenue); opacity: 0.6; cursor: default; }
+.buscar__seguir { display: grid; gap: 8px; justify-items: start; padding: 0 18px 18px; }
+.buscar__seguir p { margin: 0; }
+
 /* ---------------------------------------------------------------- Agrofriends */
 .agro-pagina { min-height: 100svh; background: var(--arena-clara); }
 .agro-cab { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px max(3vw, 14px); background: var(--arena); border-bottom: 1px solid var(--arena-borde); }
@@ -464,6 +503,10 @@ a { color: inherit; }
   .desliza { bottom: 40px; }
   .pie { flex-direction: column; align-items: flex-start; }
   .pastilla { display: none; }
+  .buscar { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 46svh; border-radius: 22px 22px 0 0; animation-name: entraAbajo; }
+  @keyframes entraAbajo { from { transform: translateY(30px); opacity: 0; } }
+  .buscar__asa { display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--arena-borde); margin: 8px auto 0; flex: none; }
+  .buscar__cab { padding-top: 8px; }
   .agro-cuerpo { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 96px; gap: 14px; }
   .agro-menu { position: fixed; z-index: 25; top: auto; bottom: 0; left: 0; right: 0; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; background: var(--arena); border-top: 1px solid var(--arena-borde); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); overflow-x: auto; }
   .agro-menu button { flex-direction: column; justify-content: center; min-height: 52px; padding: 0 6px; font-size: 11.5px; gap: 2px; border-radius: 10px; }

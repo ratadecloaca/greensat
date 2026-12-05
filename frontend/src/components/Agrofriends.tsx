@@ -17,7 +17,7 @@ const leerRuta = (): [Vista, string | undefined] => {
   const [, v, id] = location.hash.replace('#', '').split('/')
   return [((v as Vista) || 'siguiendo'), id]
 }
-const ir = (v: Vista, id?: string) => { location.hash = `agrofriends/${v}${id ? '/' + id : ''}` }
+export const ir = (v: Vista, id?: string) => { location.hash = `agrofriends/${v}${id ? '/' + id : ''}` }
 
 const VISIBILIDAD: Record<Visibilidad, string> = { publica: 'Pública', seguidores: 'Solo seguidores', privada: 'Solo yo' }
 
@@ -323,7 +323,7 @@ function MapaCercanos({ alto, lista: dada }: { alto: number; lista?: Cercano[] |
   return <div ref={caja} className="mapa-agro" style={{ height: alto }} />
 }
 
-function BotonSeguir({ id, yoSigo, onCambio }: { id: string; yoSigo: string | null; onCambio: () => void }) {
+export function BotonSeguir({ id, yoSigo, onCambio }: { id: string; yoSigo: string | null; onCambio: () => void }) {
   const { session } = useSesion()
   const yo = session!.user.id
   const [ocupado, setOcupado] = useState(false)

@@ -11,8 +11,9 @@ import Portada from './components/Portada'
 import Agrofriends, { novedadAutomatica } from './components/Agrofriends'
 import { Acceso, BotonCuenta, Contador } from './components/Cuenta'
 import AnadirParcela from './components/AnadirParcela'
+import BuscarAgro from './components/BuscarAgro'
 import { ProveedorSesion, tomarPendiente, useSesion } from './lib/sesion'
-import { sb, type ParcelaGuardada } from './lib/supabase'
+import { iniciales, nombreCompleto, sb, type Cercano, type ParcelaGuardada } from './lib/supabase'
 import { MODO_DEMO, URL_API, analizar, estadoMotor, parcelaPorPunto, parcelaPorReferencia, fincaPorReferencia, potencialRapido,
   recintosEn, serieVecinas, catastroVista, catastroPunto, catastroReferencia, servidorActivo, type EstadoMotor } from './lib/api'
 import { nombreCultivo } from './lib/cultivos'
@@ -66,6 +67,10 @@ const margenVisor = () => movil()
   ? { top: 60, bottom: window.innerHeight * 0.5, left: 0, right: 0 }
   : { top: 60, bottom: 0, left: 340, right: 440 }
 
+const margenAgro = () => movil()
+  ? { top: 70, bottom: window.innerHeight * 0.48, left: 0, right: 0 }
+  : { top: 70, bottom: 0, left: 380, right: 0 }
+
 const REF_DEMO = { provincia: 28, municipio: 13, poligono: 11, parcela: 14, recinto: 2 }
 
 function useEscaneo() {
@@ -87,10 +92,10 @@ function useEscaneo() {
   return { progreso, lanzar }
 }
 
-function BotonAgrofriends() {
+function BotonAgrofriends({ activo, onClick }: { activo: boolean; onClick: () => void }) {
   const { contadores } = useSesion()
   return (
-    <button className="buscador__boton boton-agro" onClick={() => { location.hash = 'agrofriends' }}>
+    <button className={`buscador__boton boton-agro ${activo ? 'boton-agro--on' : ''}`} onClick={onClick} aria-pressed={activo}>
       <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle cx="7" cy="7" r="3" /><circle cx="14" cy="8" r="2.4" /><path d="M2 17c.6-3 2.6-4.6 5-4.6s4.4 1.6 5 4.6M12 12.6c2.6-.3 4.6 1.2 5.2 4.4" /></svg>
       <span>Agrofriends</span>
       <Contador n={contadores.solicitudes + contadores.mensajes} />
@@ -124,7 +129,42 @@ function Aviso({ texto, onCerrar }: { texto: string; onCerrar: () => void }) {
 
 // ------------------------------------------------------------------------------ visor
 function Visor({ onInicio }: { onInicio: () => void }) {
-  const { session, abrirAcceso } = useSesion()
+  const { session, perfil, abrirAcceso } = useSesion()
+  // Modo «Buscar» de Agrofriends sobre el mismo mapa
+  const [modoAgro, setModoAgro] = useState(false)
+  const [cercanos, setCercanos] = useState<Cercano[] | null>(null)
+  const [selPersona, setSelPersona] = useState<string | null>(null)
+  const [camara, setCamara] = useState<{ token: number; puntos?: [number, number][]; centro?: [number, number]; zoom?: number; pitch?: number; bearing?: number }>()
+  const cargarCercanos = async () => {
+    const { data } = await sb.rpc('agricultores_cercanos', { km: 50 })
+    setCercanos((data ?? []) as Cercano[])
+    return (data ?? []) as Cercano[]
+  }
+  const alternarAgro = async () => {
+    if (modoAgro) { cerrarAgro(); return }
+    if (!session) { abrirAcceso('entrar', 'Entra o crea tu cuenta para ver a los agricultores de tu zona.'); return }
+    if (!perfil) { location.hash = 'agrofriends/perfil'; return }
+    setModoAgro(true); setSelPersona(null); setCercanos(null)
+    const l = await cargarCercanos()
+    setCamara({ token: Date.now(), puntos: [[perfil.lon, perfil.lat], ...l.map((x) => [x.lon, x.lat] as [number, number])] })
+  }
+  const cerrarAgro = () => {
+    setModoAgro(false); setSelPersona(null)
+    const c = analisis?.parcela.centroide
+    if (c) setCamara({ token: Date.now(), centro: c, zoom: 16.25, pitch: vista3d ? 60 : 0, bearing: vista3d ? -30 : 0 })
+  }
+  const elegirPersona = (id: string | null) => {
+    setSelPersona(id)
+    const x = cercanos?.find((q) => q.id === id)
+    if (x) setCamara({ token: Date.now(), centro: [x.lon, x.lat], zoom: 11.5 })
+    else if (id === null && perfil && cercanos) {
+      setCamara({ token: Date.now(), puntos: [[perfil.lon, perfil.lat], ...cercanos.map((q) => [q.lon, q.lat] as [number, number])] })
+    }
+  }
+  const personasMapa = modoAgro && perfil ? [
+    { id: perfil.id, lon: perfil.lon, lat: perfil.lat, nombre: nombreCompleto(perfil), iniciales: iniciales(perfil), foto_url: perfil.foto_url, yo: true },
+    ...(cercanos ?? []).map((x) => ({ id: x.id, lon: x.lon, lat: x.lat, nombre: nombreCompleto(x), iniciales: iniciales(x), foto_url: x.foto_url })),
+  ] : undefined
   const uid = session?.user.id
   // Parcelas guardadas del usuario (Supabase)
   const [guardadas, setGuardadas] = useState<ParcelaGuardada[]>([])
@@ -349,14 +389,15 @@ function Visor({ onInicio }: { onInicio: () => void }) {
     <div className={`visor ${cerca ? 'visor--cerca' : ''}`}>
       <MapView analisis={modo === 'vigor' ? analisis : null} parcela={modo === 'vigor' ? parcela : null}
         colorVar={colorVar} alturaVar={alturaVar}
-        progreso={progreso} vista3d={vista3d} margen={margenVisor}
+        progreso={progreso} vista3d={vista3d} margen={modoAgro ? margenAgro : margenVisor}
+        personas={personasMapa} personaSel={selPersona} onPersona={elegirPersona} camara={camara}
         onZoom={(z) => setCerca(z >= 16.9)}
-        recintos={modo === 'vigor' && !analisis ? recintos : []} onMover={alMover}
-        explotacionActiva={modo === 'potencial'} catastro={modo === 'potencial' ? catastro : []}
+        recintos={modo === 'vigor' && !analisis && !modoAgro ? recintos : []} onMover={alMover}
+        explotacionActiva={modo === 'potencial'} catastro={modo === 'potencial' && !modoAgro ? catastro : []}
         explotacion={modo === 'potencial' ? explotacion : []} potencial={modo === 'potencial' ? potencial : null}
         colorPot={ver} cultivos={cultivos} rango={rango} enfocar={enfocar} onElegir={elegir} infoMapa={infoMapa}
         onClick={async (lon, lat) => {
-          if (cargando) return
+          if (cargando || modoAgro) return
           if (modo === 'vigor') abrir(await parcelaPorPunto(lon, lat))
           else elegir(null, lon, lat)
         }} />
@@ -365,7 +406,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         <button className="barra__logo" onClick={onInicio} aria-label="Volver a la portada"><Logo size={22} /></button>
         <Buscador inicial={REF_DEMO} onBuscar={async (ref) => modo === 'potencial'
           ? anadirSigpac(ref) : abrir(await parcelaPorReferencia(ref))} />
-        <BotonAgrofriends />
+        <BotonAgrofriends activo={modoAgro} onClick={alternarAgro} />
         {(MODO_DEMO || conexion === 'fallo') && (
           <span className={`pastilla ${conexion === 'fallo' ? 'pastilla--error' : ''}`}>
             {MODO_DEMO ? 'Demostración · datos simulados a 20/06/2026' : 'Sin conexión con el servidor'}
@@ -374,7 +415,12 @@ function Visor({ onInicio }: { onInicio: () => void }) {
         <div className="barra__cuenta"><BotonCuenta onAgrofriends={() => { location.hash = 'agrofriends' }} /></div>
       </header>
 
-      {modo === 'potencial' && (
+      {modoAgro && (
+        <BuscarAgro personas={cercanos} sel={selPersona} onSel={elegirPersona} onCerrar={cerrarAgro}
+          onCambio={cargarCercanos} municipio={perfil?.municipio} />
+      )}
+
+      {modo === 'potencial' && !modoAgro && (
         <>
           <MisParcelas lista={explotacion} pendiente={!!calculo && calculo.clave !== claveActual} calculando={cargando}
             hayResultado={!!calculo} onQuitar={(c) => cambiarParcela(c)} onVaciar={() => { setExplotacion([]); setCalculo(null) }}
@@ -398,7 +444,7 @@ function Visor({ onInicio }: { onInicio: () => void }) {
       )}
 
       {modo === 'vigor' && <>
-      <aside className={`mis panel ${misParcelas ? '' : 'mis--cerrado'}`}>
+      {!modoAgro && <aside className={`mis panel ${misParcelas ? '' : 'mis--cerrado'}`}>
         <button className="mis__cab" onClick={() => setMisParcelas(!misParcelas)} aria-expanded={misParcelas}>
           <span>Mis parcelas</span>
           <svg className="seccion__flecha" viewBox="0 0 12 12" width="12" height="12"><path d="M2 4l4 4 4-4" /></svg>
@@ -434,16 +480,16 @@ function Visor({ onInicio }: { onInicio: () => void }) {
             )}
           </div>
         )}
-      </aside>
+      </aside>}
 
-      {analisis && (
+      {analisis && !modoAgro && (
         <SelectorCapas colorVar={colorVar} alturaVar={alturaVar} vista3d={vista3d}
           setColor={setColor} setAltura={setAltura} setVista3d={setVista3d} />
       )}
 
-      {analisis && progreso >= 1.35 && <FichaParcela a={analisis} accion={accionGuardar} onCerrar={() => { setAnalisis(null); setParcela(null); setNombreNueva(null) }} />}
+      {analisis && !modoAgro && progreso >= 1.35 && <FichaParcela a={analisis} accion={accionGuardar} onCerrar={() => { setAnalisis(null); setParcela(null); setNombreNueva(null) }} />}
 
-      {!analisis && !cargando && (
+      {!analisis && !cargando && !modoAgro && (
         <div className="pista panel">
           <Simbolo size={26} />
           <span>{!MODO_DEMO && zoom < 15 ? 'Acerca el mapa para ver las parcelas del SIGPAC'

@@ -8,6 +8,7 @@ import { Logo, Simbolo } from './Logo'
 import { BotonCuenta } from './Cuenta'
 import { VARIABLES, color, gradiente, numero } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
+import { capasBarrido } from '../lib/barrido'
 import { cargarDemo } from '../lib/api'
 import type { Analisis, Geometry, Pixel, Variable } from '../lib/types'
 
@@ -32,26 +33,25 @@ const medio = (a: [number, number], b: [number, number]): [number, number] => [(
 // Guion con pausas: en cada tarjeta la cámara casi se detiene, y los viajes entre zonas
 // suben a vista de pájaro y vuelven a bajar. Muy repartido para que el scroll sea pausado.
 const GUION: [number, Cam][] = [
+  // 1 · del espacio a la parcela (una pantalla)
   [0.0, { c: ESP, z: 5.0, p: 0, b: 0 }],
   [0.06, { c: ESP, z: 5.15, p: 0, b: 0 }],
   [0.17, { c: ARA, z: 11.8, p: 30, b: -8 }],
   [0.27, { c: ARA, z: 16.0, p: 58, b: -28 }],
-  [0.36, { c: ARA, z: 16.3, p: 66, b: -8 }],
-  [0.46, { c: ARA, z: 16.55, p: 70, b: 22 }],
-  [0.555, { c: ARA, z: 16.35, p: 64, b: 50 }],
-  [0.59, { c: ARA, z: 13.6, p: 45, b: 55 }],
-  [0.625, { c: medio(ARA, VAL), z: 7.3, p: 22, b: 42 }],
-  [0.665, { c: VAL, z: 15.9, p: 52, b: 38 }],
-  [0.7, { c: VAL, z: 17.0, p: 60, b: 50 }],
-  [0.725, { c: VAL, z: 16.7, p: 56, b: 58 }],
-  [0.755, { c: medio(VAL, JAE), z: 7.3, p: 22, b: 64 }],
-  [0.79, { c: JAE, z: 15.3, p: 52, b: 70 }],
-  [0.82, { c: JAE, z: 16.2, p: 62, b: 84 }],
-  [0.845, { c: JAE, z: 15.9, p: 58, b: 92 }],
-  [0.875, { c: medio(JAE, RIO), z: 6.9, p: 22, b: 98 }],
-  [0.905, { c: RIO, z: 16.0, p: 54, b: 104 }],
-  [0.935, { c: RIO, z: 17.2, p: 62, b: 116 }],
-  [0.955, { c: RIO, z: 16.6, p: 55, b: 120 }],
+  // 2 · cómo funciona: la cámara apenas se mueve mientras se leen los pasos y pasa el barrido
+  [0.355, { c: ARA, z: 16.25, p: 64, b: -14 }],
+  [0.46, { c: ARA, z: 16.45, p: 68, b: 6 }],
+  [0.555, { c: ARA, z: 16.3, p: 64, b: 26 }],
+  // 3 · Agrofriends: viajes cortos y paradas largas en cada zona
+  [0.58, { c: medio(ARA, VAL), z: 7.3, p: 22, b: 32 }],
+  [0.6, { c: VAL, z: 16.8, p: 58, b: 38 }],
+  [0.7, { c: VAL, z: 17.15, p: 62, b: 52 }],
+  [0.715, { c: medio(VAL, JAE), z: 7.3, p: 22, b: 60 }],
+  [0.73, { c: JAE, z: 15.9, p: 56, b: 66 }],
+  [0.83, { c: JAE, z: 16.2, p: 62, b: 82 }],
+  [0.845, { c: medio(JAE, RIO), z: 6.9, p: 22, b: 92 }],
+  [0.86, { c: RIO, z: 16.9, p: 58, b: 100 }],
+  [0.955, { c: RIO, z: 17.2, p: 62, b: 114 }],
   [0.985, { c: [-2.6, 40.2], z: 5.5, p: 0, b: 0 }],
   [1.0, { c: [-2.6, 40.2], z: 5.5, p: 0, b: 0 }],
 ]
@@ -101,14 +101,14 @@ function tAScroll(t: number, total: number) {
 
 // Capítulos para la guía de progreso
 const CAPITULOS: [string, number, number][] = [
-  ['Desde el espacio', 0, 0.27], ['Cómo funciona', 0.27, 0.575], ['Agrofriends', 0.575, 0.97], ['Empieza', 0.97, 1],
+  ['Desde el espacio', 0, 0.27], ['Cómo funciona', 0.27, 0.56], ['Agrofriends', 0.56, 0.97], ['Empieza', 0.97, 1],
 ]
 
 /** Hueco que dejan las tarjetas: la parcela se desplaza al lado libre de la pantalla. */
 function margen(t: number, movil: boolean) {
   const suav = (x: number) => x * x * (3 - 2 * x)
-  const pasos = suav(Math.min(tramo(t, 0.24, 0.29), 1 - tramo(t, 0.555, 0.6)))
-  const zonas = suav(Math.min(tramo(t, 0.625, 0.665), 1 - tramo(t, 0.95, 0.98)))
+  const pasos = suav(Math.min(tramo(t, 0.24, 0.28), 1 - tramo(t, 0.555, 0.575)))
+  const zonas = suav(Math.min(tramo(t, 0.58, 0.6), 1 - tramo(t, 0.955, 0.975)))
   const final = suav(tramo(t, 0.96, 0.985)) * window.innerHeight * 0.42
   if (movil) return { top: final, bottom: Math.max(pasos, zonas) * window.innerHeight * 0.42, left: 0, right: 0 }
   const w = Math.min(470, window.innerWidth * 0.36)
@@ -116,7 +116,7 @@ function margen(t: number, movil: boolean) {
 }
 
 /** Opacidad de un texto que aparece entre a y b (con fundidos cortos en los bordes). */
-const visible = (t: number, a: number, b: number, f = 0.022) => {
+const visible = (t: number, a: number, b: number, f = 0.012) => {
   const v = Math.min(tramo(t, a - f, a), 1 - tramo(t, b - f, b))
   return v * v * (3 - 2 * v)
 }
@@ -129,7 +129,7 @@ const entrada = (t: number, a: number, b: number, base = '') => {
 
 // Progreso del escaneo de cada zona (0 → 1.35) según el scroll
 const ESCANEO: Record<string, [number, number]> = {
-  aranjuez: [0.37, 0.455], valencia: [0.655, 0.695], jaen: [0.78, 0.815], rioja: [0.895, 0.93],
+  aranjuez: [0.365, 0.445], valencia: [0.6, 0.65], jaen: [0.73, 0.78], rioja: [0.86, 0.91],
 }
 
 function altitud(z: number, lat: number) {
@@ -228,7 +228,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
   useEffect(() => {
     if (!capa.current || !zonas.length) return
     const layers: any[] = []
-    const comparar = t > 0.475 && t < 0.6 // paso 3: frente a las vecinas
+    const comparar = t > 0.465 && t < 0.6 // paso 3: frente a las vecinas
     for (const { z, celdas: cs } of zonas) {
       const [a, b] = ESCANEO[z.id]
       const prog = tramo(t, a, b) * 1.35
@@ -251,27 +251,14 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
         updateTriggers: { getElevation: [prog, usaAnalisis], getFillColor: [prog, usaAnalisis] },
         transitions: { getFillColor: 600, getElevation: 600 },
       }))
-      if (prog < 1.1) {
-        // línea de escaneo
-        const c = z.centroide, k = Math.cos((c[1] * Math.PI) / 180)
-        const proy = cs.map((q) => q.px.lon * k + q.px.lat)
-        const mn = Math.min(...proy), mx = Math.max(...proy)
-        const s = mn + (mx - mn) * Math.min(1, prog)
-        const t0 = (s - (c[0] * k + c[1])) / (k * k + 1)
-        const p = [c[0] + t0 * k, c[1] + t0], n = Math.hypot(1, k), L = (mx - mn) * 0.75
-        const linea = [[p[0] - L / n, p[1] + (L * k) / n, 3], [p[0] + L / n, p[1] - (L * k) / n, 3]]
-        layers.push(
-          new PathLayer({ id: `sh-${z.id}`, data: [{ path: linea }], getPath: (d: any) => d.path, getColor: [227, 178, 60, 70], getWidth: 26, widthUnits: 'pixels' }),
-          new PathLayer({ id: `s-${z.id}`, data: [{ path: linea }], getPath: (d: any) => d.path, getColor: [255, 244, 214, 250], getWidth: 2.5, widthUnits: 'pixels' }),
-        )
-      }
+      layers.push(...capasBarrido(`b-${z.id}`, cs, z.centroide[1], prog))
     }
     capa.current.setProps({ layers })
   }, [t, zonas, analisis])
 
   const cam = camara(t, movil)
   const zonaDe = (id: string) => datos?.zonas?.find((z) => z.id === id)
-  const tarjetas: [string, number, number][] = [['valencia', 0.672, 0.735], ['jaen', 0.795, 0.855], ['rioja', 0.91, 0.965]]
+  const tarjetas: [string, number, number][] = [['valencia', 0.605, 0.705], ['jaen', 0.735, 0.835], ['rioja', 0.865, 0.96]]
 
   return (
     <div className="portada">
@@ -324,9 +311,9 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
 
         {/* 2 · Cómo funciona */}
         {[
-          [0.285, 0.365, 'Paso 1 de 3', 'Elige tu parcela', 'Tócala en el mapa o escribe su referencia SIGPAC, la misma de tu declaración de la PAC.'],
-          [0.375, 0.47, 'Paso 2 de 3', 'El satélite la escanea', 'Cada cuadrado de 10 × 10 m de Sentinel-2 se levanta como una columna: cuanto más alta y verde, más vigor.'],
-          [0.48, 0.57, 'Paso 3 de 3', 'Compárate con tu zona', 'Te decimos cómo vas frente a las parcelas con tu mismo cultivo y cuánto te queda para tu máximo.'],
+          [0.282, 0.36, 'Paso 1 de 3', 'Elige tu parcela', 'Tócala en el mapa o escribe su referencia SIGPAC, la misma de tu declaración de la PAC.'],
+          [0.365, 0.462, 'Paso 2 de 3', 'El satélite la escanea', 'Cada cuadrado de 10 × 10 m de Sentinel-2 se levanta como una columna: cuanto más alta y verde, más vigor.'],
+          [0.468, 0.558, 'Paso 3 de 3', 'Compárate con tu zona', 'Te decimos cómo vas frente a las parcelas con tu mismo cultivo y cuánto te queda para tu máximo.'],
         ].map(([a, b, eti, tit, txt]) => (
           <section key={tit as string} className="tarjeta tarjeta--izq" style={entrada(t, a as number, b as number, movil ? '' : 'translateY(-50%)')}>
             <span className="tarjeta__eti">{eti}</span>
@@ -343,7 +330,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
         ))}
 
         {/* 3 · Agrofriends */}
-        <section className="tarjeta tarjeta--centro" style={entrada(t, 0.59, 0.645, movil ? '' : 'translate(-50%, -50%)')}>
+        <section className="tarjeta tarjeta--centro" style={entrada(t, 0.562, 0.598, movil ? '' : 'translate(-50%, -50%)')}>
           <span className="tarjeta__eti">Agrofriends</span>
           <h2>Agricultores como tú, en toda España</h2>
           <p>Mira qué cultivan, cómo van sus campos y síguelos. Tu ubicación siempre aparece aproximada.</p>
