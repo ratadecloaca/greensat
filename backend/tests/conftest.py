@@ -7,3 +7,4 @@ def sin_nube(monkeypatch):
     from greensat.config import get_settings
 
     monkeypatch.setattr(get_settings(), "supabase_motor_clave", "")
+    monkeypatch.setattr(get_settings(), "supabase_motor_publica", "")

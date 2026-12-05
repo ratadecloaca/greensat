@@ -72,6 +72,7 @@ export interface PixelPot {
   p: number // índice de la parcela en Potencial.parcelas
   lon: number
   lat: number
+  huella?: Geometry // celda recortada al recinto SIGPAC en el borde de la parcela
   ndvi_medio: number
   potencial: number | null // null: cultivo sin red entrenada (solo NDVI actual)
   brecha: number | null // % del potencial que falta (0-100)
@@ -134,6 +135,8 @@ export interface Potencial {
   total: { n_parcelas: number; n_analizadas: number; ha_analizadas: number; brecha_media: number | null; pct_del_potencial: number | null
     ndvi_medio?: number | null; potencial_medio?: number | null; ha_con_ndvi?: number; ndvi_con_modelo?: number | null }
   pixeles: PixelPot[]
+  /** Malla fina para el mapa: celdas de 2,5 m interpoladas [lon, lat, ndvi, potencial, brecha] */
+  malla?: { p: number; lado: number; celdas: number[][] }[]
   zonas: { type: 'FeatureCollection'; features: { type: 'Feature'; geometry: Geometry; properties: ZonaProps }[] }
   periodo: { desde: string; hasta: string }
   radio_km: number

@@ -10,10 +10,10 @@ from typing import Any
 
 import numpy as np
 from rasterio.features import geometry_mask
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import binary_erosion, distance_transform_edt
 from pyproj import Transformer
 from shapely import wkb
-from shapely.geometry import Point, mapping
+from shapely.geometry import Point, box, mapping
 
 from .base import Base
 from .provincias import nombre as nombre_provincia
@@ -142,9 +142,42 @@ def _solo_ndvi(base: Base, f: tuple, i: int) -> list[dict]:
              "potencial": None, "brecha": None} for k in range(len(n))]
 
 
+MALLA_MAX = 40000  # celdas finas como mucho en una respuesta (después, los píxeles de 10 m)
+
+
+def _malla(rej: dict, tr, gp, epsg: int, i: int, f: int) -> dict:
+    """Malla fina para el mapa: cada píxel de 10 m se divide en f×f celdas (2,5 m con f=4) con
+    interpolación bilineal entre centros de píxel, y solo se dejan las celdas cuyo centro cae
+    dentro del linde real. No añade información (Sentinel-2 mide a 10 m): suaviza la lectura."""
+    from affine import Affine
+    from scipy.ndimage import zoom
+
+    finito = np.isfinite(rej["n"])
+    if not finito.any():
+        return {"p": i, "lado": 10.0 / f, "celdas": []}
+    _, (fi, ci) = distance_transform_edt(~finito, return_indices=True)
+    finas = {}
+    for k in ("n", "p", "b"):
+        g = rej[k][fi, ci]  # sin huecos: cada celda vacía toma el valor válido más cercano
+        g = np.where(np.isfinite(g), g, np.nanmean(g) if np.isfinite(g).any() else 0.0)
+        finas[k] = zoom(g, f, order=1, mode="nearest", grid_mode=True)
+    tr_f = tr * Affine.scale(1 / f)
+    dentro = ~geometry_mask([gp], out_shape=finas["n"].shape, transform=tr_f)
+    filas, cols = np.nonzero(dentro)
+    xs = tr_f.c + (cols + 0.5) * tr_f.a
+    ys = tr_f.f + (filas + 0.5) * tr_f.e
+    lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(xs, ys)
+    n, p_, b = finas["n"][dentro], finas["p"][dentro], finas["b"][dentro]
+    return {"p": i, "lado": round(abs(tr.a) / f, 3), "celdas": [
+        [round(float(lon[k]), 7), round(float(lat[k]), 7), round(float(n[k]), 3), round(float(p_[k]), 3), round(float(b[k]), 1)]
+        for k in range(len(n))]}
+
+
 def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
     cultivos = base.nombres_cultivos()
     parcelas, pixeles, zonas = [], [], []
+    malla: list[dict] = []
+    celdas_malla = 0
     grupos: dict[tuple[int, int], dict] = {}
     redes: dict[tuple[int, int], Any] = {}
     sin_datos: dict[tuple[int, int], dict] = {}
@@ -212,7 +245,7 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
         epsg = teselas[0][2]
         ida = Transformer.from_crs(4326, epsg, always_xy=True)
         gp = proyectar(geom, ida)
-        leido = leer_geometria(teselas, gp)
+        leido = leer_geometria(teselas, gp, conservar_fuera=True)
         ok_ent = [IDX[e] for e in ENTRADAS]
         if leido is None:
             par["potencial"] = {"estado": "datos_insuficientes"}
@@ -220,6 +253,10 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             continue
         arr, validos, tr = leido
         validos &= np.isfinite(arr[[IDX["ndvi_medio"]] + ok_ent]).all(axis=0)
+        dentro_parcela = ~geometry_mask([gp], out_shape=validos.shape, transform=tr)
+        toca_parcela = ~geometry_mask([gp], out_shape=validos.shape, transform=tr, all_touched=True)
+        borde_parcela = toca_parcela & ~binary_erosion(
+            dentro_parcela, structure=np.ones((3, 3), dtype=bool), border_value=0)
         # Núcleo: sin la franja de 10 m del linde (caminos, lindes, vecina). Las cifras salen solo
         # del núcleo; los píxeles del borde toman el valor del píxel del núcleo más cercano, así el
         # mapa cubre toda la parcela sin bordes disparados.
@@ -245,24 +282,46 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
             for k in rej:
                 rej[k][borde] = rej[k][fi[borde], ci[borde]]
 
-        # zonas y píxeles: toda la parcela (borde relleno)
+        # zonas analíticas: solo celdas con centro válido dentro del recinto.
         z = delinear(rej["b"], rej["n"], rej["p"], tr, epsg, par["geometry"])
         for zz in z:
             zz["properties"]["p"] = i
         zonas += z
 
-        # píxeles (centros) para las columnas 3D
-        filas_px, cols_px = np.nonzero(validos)
-        vb, vn, vp = rej["b"][validos], rej["n"][validos], rej["p"][validos]
+        # Para el mapa se añaden celdas que tocan el linde aunque su centro caiga fuera.
+        # Heredan el valor interior más cercano y se recortan a la forma real del recinto.
+        dibujables = toca_parcela & np.isfinite(arr[[IDX["ndvi_medio"]] + ok_ent]).all(axis=0)
+        borde_exterior = dibujables & ~validos
+        if borde_exterior.any():
+            _, (fi, ci) = distance_transform_edt(~validos, return_indices=True)
+            for campo in rej:
+                rej[campo][borde_exterior] = rej[campo][fi[borde_exterior], ci[borde_exterior]]
+        filas_px, cols_px = np.nonzero(dibujables)
+        vb, vn, vp = rej["b"][dibujables], rej["n"][dibujables], rej["p"][dibujables]
         xs = tr.c + (cols_px + 0.5) * tr.a
         ys = tr.f + (filas_px + 0.5) * tr.e
         lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(xs, ys)
-        a_ = {e: arr[IDX[e]][validos] for e in ("altitud", "pendiente", "twi")}
+        a_ = {e: arr[IDX[e]][dibujables] for e in ("altitud", "pendiente", "twi")}
+        vuelta = Transformer.from_crs(epsg, 4326, always_xy=True)
         for k in range(len(vb)):
-            pixeles.append({"p": i, "lon": round(float(lon[k]), 7), "lat": round(float(lat[k]), 7),
-                            "ndvi_medio": round(float(vn[k]), 3), "potencial": round(float(vp[k]), 3),
-                            "brecha": round(float(vb[k]), 1), "altitud": round(float(a_["altitud"][k]), 1),
-                            "pendiente": round(float(a_["pendiente"][k]), 1), "twi": round(float(a_["twi"][k]), 2)})
+            pixel = {"p": i, "lon": round(float(lon[k]), 7), "lat": round(float(lat[k]), 7),
+                     "ndvi_medio": round(float(vn[k]), 3), "potencial": round(float(vp[k]), 3),
+                     "brecha": round(float(vb[k]), 1), "altitud": round(float(a_["altitud"][k]), 1),
+                     "pendiente": round(float(a_["pendiente"][k]), 1), "twi": round(float(a_["twi"][k]), 2)}
+            fila, columna = int(filas_px[k]), int(cols_px[k])
+            if borde_parcela[fila, columna]:
+                x0, x1 = tr.c + columna * tr.a, tr.c + (columna + 1) * tr.a
+                y0, y1 = tr.f + fila * tr.e, tr.f + (fila + 1) * tr.e
+                celda = box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                recorte = celda.intersection(gp)
+                if recorte.is_empty or recorte.area <= 0 or recorte.geom_type not in ("Polygon", "MultiPolygon"):
+                    continue
+                pixel["huella"] = mapping(proyectar(recorte, vuelta))
+            pixeles.append(pixel)
+        if celdas_malla < MALLA_MAX:
+            m_ = _malla(rej, tr, gp, epsg, i, 2)  # celdas de 5 m: más detalle que 10 m y el mapa sigue ágil
+            celdas_malla += len(m_["celdas"])
+            malla.append(m_)
         act, pm = float(ndvi.mean()), float(pot.mean())
         pct_alta = float(100 * np.mean(br >= 20))
         par["potencial"] = {
@@ -304,7 +363,7 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
                   "ndvi_medio": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in todas) / px_todas, 3) if px_todas else None,
                   "ndvi_con_modelo": round(sum(r["ndvi_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None,
                   "potencial_medio": round(sum(r["potencial_medio"] * r["n_pixeles"] for r in con) / tot_px, 3) if tot_px else None},
-        "pixeles": pixeles, "zonas": {"type": "FeatureCollection", "features": zonas},
+        "pixeles": pixeles, "malla": malla, "zonas": {"type": "FeatureCollection", "features": zonas},
         "periodo": {"desde": "2019-06-15", "hasta": f"{ultimo_verano()}-09-15"},
         "radio_km": None, "ambito": "provincia", "fuentes": FUENTES, "demo": False,
     }

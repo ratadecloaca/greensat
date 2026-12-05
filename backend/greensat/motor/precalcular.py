@@ -225,6 +225,8 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
         if h:
             log(f"{paso}: ya hecho ({h['fecha']})")
             continue
+        if paso == "modelos" and modelos_de_la_nube(base, provincia):
+            continue
         log(f"{paso}…")
         t1 = time.time()
         info = FUNCIONES[paso](base, provincia)
@@ -240,6 +242,26 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
     olvidar_sin_datos(base)  # con otra provincia lista, quizá ya haya datos para los cultivos raros
     subir(base, provincia, resumen)
     log(f"===== {nombre(provincia)} lista en {(time.time() - t0) / 60:.1f} min =====")
+
+
+def modelos_de_la_nube(base: Base, provincia: int) -> bool:
+    """Si las redes de esta provincia y este verano ya están en Supabase (las entrenó otro ordenador),
+    se descargan en vez de volver a entrenarlas. Devuelve True si se han usado."""
+    from .nube import bajar_modelos, disponible
+    from .teselas import ultimo_verano
+
+    if not disponible(lectura=True):
+        return False
+    try:
+        n = bajar_modelos(base, provincia, log=lambda m: log(m), campana=ultimo_verano())
+    except Exception as e:  # sin red o sin tabla: se entrena aquí
+        log(f"   nube: no se pudieron consultar los modelos ({e}); se entrenan aquí")
+        return False
+    if not n:
+        return False
+    base.marcar(provincia, "modelos", {"modelos": n, "origen": "nube", "segundos": 0})
+    log(f"modelos: {n} redes descargadas de Supabase (ya entrenadas, no se repite el entrenamiento)")
+    return True
 
 
 def subir(base: Base, provincia: int, resumen: bool = False) -> None:
@@ -303,6 +325,11 @@ def main(argv: list[str] | None = None) -> int:
             raise
         except Exception as e:  # una provincia que falla no para las demás
             log(f"ERROR en {nombre(prov)}: {e}")
+    pendientes = [p for p in provincias if p in PROVINCIAS and not base.hecho(p, "resultados")]
+    if pendientes:
+        log(f"Quedan {len(pendientes)} provincias sin terminar: {', '.join(nombre(p) for p in pendientes)}")
+        return 3  # Entrenar_Espana.bat vuelve a lanzar hasta que no quede ninguna
+    log("Todas las provincias pedidas están listas.")
     return 0
 
 

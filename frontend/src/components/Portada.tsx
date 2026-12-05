@@ -151,8 +151,9 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
   const movil = typeof window !== 'undefined' && window.innerWidth <= 860
 
   useEffect(() => {
-    fetch('./demo/portada.json').then((r) => r.json()).then(setDatos)
-    cargarDemo().then(setAnalisis)
+    // Datos de demostración (se generan con «python -m greensat.demo»): si faltan, la portada se ve igual sin ellos
+    fetch('./demo/portada.json').then((r) => r.json()).then((d) => { if (Array.isArray(d?.zonas)) setDatos(d) }).catch(() => {})
+    cargarDemo().then((a) => { if (a?.parcela) setAnalisis(a) }).catch(() => {})
   }, [])
 
   // Mapa fijo de fondo
@@ -269,7 +270,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
   }, [t, zonas, analisis])
 
   const cam = camara(t, movil)
-  const zonaDe = (id: string) => datos?.zonas.find((z) => z.id === id)
+  const zonaDe = (id: string) => datos?.zonas?.find((z) => z.id === id)
   const tarjetas: [string, number, number][] = [['valencia', 0.672, 0.735], ['jaen', 0.795, 0.855], ['rioja', 0.91, 0.965]]
 
   return (
@@ -334,7 +335,7 @@ export default function Portada({ onEntrar, onCuenta }: { onEntrar: () => void; 
             {tit === 'Compárate con tu zona' && analisis && (
               <div className="tarjeta__datos">
                 <div><b>{Math.round(analisis.pct_max_propio ?? 0)} %</b><span>de su máximo</span></div>
-                <div><b>{Math.round(analisis.vecinas.percentil ?? 0)} %</b><span>de vecinas superadas</span></div>
+                <div><b>{Math.round(analisis.vecinas?.percentil ?? 0)} %</b><span>de vecinas superadas</span></div>
                 <div className="leyenda"><i style={{ background: gradiente(VARIABLES.vecinas.rampa) }} /><span>Peor</span><span>Mejor que sus vecinas</span></div>
               </div>
             )}

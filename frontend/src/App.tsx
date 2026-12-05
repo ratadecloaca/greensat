@@ -21,6 +21,46 @@ import type { Analisis, ColorPot, Modo, Parcela, ParcelaCat, Potencial, Variable
 
 const MAX_PARCELAS = 200
 
+/** Reduce el resultado al conjunto de recintos SIGPAC de una parcela catastral. */
+function resultadoDeParcela(pot: Potencial | null, parcela: ParcelaCat | null): Potencial | null {
+  if (!pot || !parcela) return pot
+  const refs = new Set(parcela.recintos)
+  const indices = pot.parcelas.flatMap((p, i) => refs.has(p.referencia_texto) ? [i] : [])
+  const remap = new Map(indices.map((old, i) => [old, i]))
+  const parcelas = indices.map((i) => pot.parcelas[i])
+  const conDatos = parcelas.filter((p) => (p.potencial.n_pixeles ?? 0) > 0)
+  const conModelo = conDatos.filter((p) => p.potencial.estado === 'ok')
+  const promedio = (filas: typeof parcelas, valor: (p: typeof parcelas[number]) => number | undefined, decimales: number) => {
+    const n = filas.reduce((s, p) => s + (p.potencial.n_pixeles ?? 0), 0)
+    if (!n) return null
+    const suma = filas.reduce((s, p) => s + (valor(p) ?? 0) * (p.potencial.n_pixeles ?? 0), 0)
+    const escala = 10 ** decimales
+    return Math.round((suma / n) * escala) / escala
+  }
+  const hectareas = (filas: typeof parcelas) => Math.round(filas.reduce((s, p) => s + (p.potencial.ha_analizadas ?? 0), 0) * 100) / 100
+  return {
+    ...pot,
+    parcelas,
+    grupos: pot.grupos.map((g) => ({ ...g, parcelas: g.parcelas.flatMap((old) => remap.has(old) ? [remap.get(old)!] : []) })),
+    pixeles: pot.pixeles.filter((p) => remap.has(p.p)).map((p) => ({ ...p, p: remap.get(p.p)! })),
+    malla: (pot.malla ?? []).filter((m) => remap.has(m.p)).map((m) => ({ ...m, p: remap.get(m.p)! })),
+    zonas: { ...pot.zonas, features: pot.zonas.features.filter((f) => remap.has(f.properties.p))
+      .map((f) => ({ ...f, properties: { ...f.properties, p: remap.get(f.properties.p)! } })) },
+    total: {
+      ...pot.total,
+      n_parcelas: parcelas.length,
+      n_analizadas: conModelo.length,
+      ha_analizadas: hectareas(conModelo),
+      ha_con_ndvi: hectareas(conDatos),
+      ndvi_medio: promedio(conDatos, (p) => p.potencial.ndvi_medio, 3),
+      ndvi_con_modelo: promedio(conModelo, (p) => p.potencial.ndvi_medio, 3),
+      potencial_medio: promedio(conModelo, (p) => p.potencial.potencial_medio, 3),
+      brecha_media: promedio(conModelo, (p) => p.potencial.brecha_media, 1),
+      pct_del_potencial: promedio(conModelo, (p) => p.potencial.pct_del_potencial, 1),
+    },
+  }
+}
+
 const movil = () => window.innerWidth <= 860
 const margenVisor = () => movil()
   ? { top: 60, bottom: window.innerHeight * 0.5, left: 0, right: 0 }
@@ -131,7 +171,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   // ---- Mi explotación: eliges parcelas del Catastro, pulsas Calcular y sale el resultado sobre el relieve 3D
   const [explotacion, setExplotacion] = useState<ParcelaCat[]>([])
   const [calculo, setCalculo] = useState<{ clave: string; parcelas: ParcelaCat[]; pot: Potencial | null } | null>(null)
-  const potencial = calculo?.pot ?? null
+  const [parcelaActiva, setParcelaActiva] = useState<string | null>(null)
+  const potencialCompleto = calculo?.pot ?? null
+  const catastroActivo = calculo?.parcelas.find((c) => c.refcat === parcelaActiva) ?? null
+  const potencial = useMemo(() => resultadoDeParcela(potencialCompleto, catastroActivo), [potencialCompleto, catastroActivo])
   const [ver, setVer] = useState<ColorPot>('actual')
   const [catastro, setCatastro] = useState<ParcelaCat[]>([])
   const [cargandoCat, setCargandoCat] = useState(false)
@@ -189,12 +232,13 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   }
   const calcular = async (lista: ParcelaCat[] = explotacion) => {
     const refs = lista.flatMap((c) => c.recintos)
+    setParcelaActiva(null)
     setCargando(true)
     try {
       const pot = refs.length ? await potencialRapido(refs) : null
       setCalculo({ clave: lista.map((c) => c.refcat).sort().join('|'), parcelas: lista, pot })
       if (pot && pot.total.potencial_medio == null) setVer('actual')
-      lanzar(250, 1900)
+      lanzar(400, 3400) // pasada lenta: el satélite cruza las parcelas
     } catch (e) {
       setAviso(`No se pudo calcular: ${(e as Error).message}`)
     } finally {
@@ -338,8 +382,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
             onEnfocar={irA} onCalcular={() => calcular()}
             onReferencia={async (r) => { const c = await catastroReferencia(r); if (c) cambiarParcela(c, true); return !!c }} />
           {calculo && progreso >= 1.05 && (
-            <PanelResultado pot={calculo.pot} parcelas={calculo.parcelas} cultivos={cultivos} ver={ver} setVer={setVer}
-              rango={rango} onEnfocar={irA} onCerrar={() => setCalculo(null)} />
+            <PanelResultado pot={potencial} potCompleto={potencialCompleto} parcelas={calculo.parcelas} cultivos={cultivos}
+              parcelaActiva={parcelaActiva} onActivar={(ref) => { if (calculo.parcelas.length > 1) setParcelaActiva(ref); irA(ref) }}
+              onVerTodas={() => setParcelaActiva(null)}
+              ver={ver} setVer={setVer} rango={rango} onCerrar={() => { setCalculo(null); setParcelaActiva(null) }} />
           )}
           {cargandoCat && <div className="cargando-cat panel" role="status"><span className="girando" />Cargando parcelas del Catastro…</div>}
           {motor && !provinciasListas.length && (

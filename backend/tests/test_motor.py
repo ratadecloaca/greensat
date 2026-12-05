@@ -266,3 +266,42 @@ def test_radio_sin_datos_en_toda_espana(base_lista):
     r = potencial(base, [f[1]])
     p = r["parcelas"][0]["potencial"]
     assert p["estado"] == "sin_modelo" and p["sin_datos_espana"] and p["ndvi_medio"] is not None
+
+
+def test_malla_fina_de_5_m(base_lista):
+    from greensat.motor.consulta import potencial
+
+    with base_lista.con() as c:
+        ref = c.execute("SELECT ref FROM recintos ORDER BY id LIMIT 1").fetchone()[0]
+    r = potencial(base_lista, [ref])
+    m = r["malla"][0]
+    assert m["lado"] == 5.0
+    n_px = sum(1 for p in r["pixeles"] if p["p"] == 0)
+    assert 2 * n_px < len(m["celdas"]) < 5 * n_px  # ~4 celdas por píxel, recortadas al linde
+    ndvi = np.array([c_[2] for c_ in m["celdas"]])
+    px = np.array([p["ndvi_medio"] for p in r["pixeles"] if p["p"] == 0])
+    assert px.min() - 1e-3 <= ndvi.min() and ndvi.max() <= px.max() + 1e-3  # bilineal: sin valores inventados fuera de rango
+
+
+def test_modelos_de_la_nube_evitan_reentrenar(tmp_path, monkeypatch):
+    """Si Supabase ya tiene las redes de la provincia y del verano, se descargan y no se entrena."""
+    import greensat.motor.nube as nube
+    import greensat.motor.precalcular as pc
+    from greensat.config import get_settings
+
+    base = Base(tmp_path / "m.sqlite")
+    monkeypatch.setattr(get_settings(), "supabase_motor_publica", "sb_publishable_prueba")
+    pedidas = []
+
+    def falsa(b, provincia=None, log=print, campana=None):
+        pedidas.append((provincia, campana))
+        b.guardar_modelo(provincia, 101, {"capas": []}, {"cobertura": 0.9}, {"n_recintos": 50})
+        return 1
+
+    monkeypatch.setattr(nube, "bajar_modelos", falsa)
+    assert pc.modelos_de_la_nube(base, 28)
+    assert base.hecho(28, "modelos")["origen"] == "nube"
+    from greensat.motor.teselas import ultimo_verano
+    assert pedidas == [(28, ultimo_verano())]
+    monkeypatch.setattr(nube, "bajar_modelos", lambda *a, **k: 0)
+    assert not pc.modelos_de_la_nube(base, 23)  # sin modelos en la nube: se entrena aquí

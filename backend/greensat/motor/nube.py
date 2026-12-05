@@ -30,9 +30,10 @@ def _cabeceras(clave: str) -> dict[str, str]:
     return h
 
 
-def disponible() -> bool:
+def disponible(lectura: bool = False) -> bool:
+    """Escribir necesita la clave secreta; leer los modelos basta con la clave pública."""
     s = get_settings()
-    return bool(s.supabase_motor_url and s.supabase_motor_clave)
+    return bool(s.supabase_motor_url and (s.supabase_motor_clave or (lectura and s.supabase_motor_publica)))
 
 
 def _upsert(c: httpx.Client, tabla: str, filas: list[dict], lote: int = 2000) -> None:
@@ -78,15 +79,18 @@ def subir_provincia(base: Base, provincia: int, resumen: bool = False,
     return {"subido": True, "modelos": len(modelos), "recintos": n_res}
 
 
-def bajar_modelos(base: Base, provincia: int | None = None, log: Callable[[str], Any] = print) -> int:
+def bajar_modelos(base: Base, provincia: int | None = None, log: Callable[[str], Any] = print,
+                  campana: int | None = None) -> int:
     """Recupera las redes desde Supabase (lectura pública): útil en otro ordenador o tras perder el disco."""
     s = get_settings()
     url = f"{s.supabase_motor_url.rstrip('/')}/rest/v1/motor_modelos?select=*"
     if provincia is not None:
         url += f"&provincia=eq.{provincia}"
-    clave = s.supabase_motor_clave
+    if campana is not None:
+        url += f"&campana=eq.{campana}"
+    clave = s.supabase_motor_clave or s.supabase_motor_publica
     with httpx.Client(timeout=120) as c:
-        r = c.get(url, headers=_cabeceras(clave) if clave else {})
+        r = c.get(url, headers={"apikey": clave} if clave.startswith("sb_") else _cabeceras(clave))
         r.raise_for_status()
     n = 0
     for m in r.json():

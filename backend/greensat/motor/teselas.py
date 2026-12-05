@@ -189,9 +189,11 @@ def leer_tesela(ruta: str) -> tuple[np.ndarray, Any]:
     return arr, tr
 
 
-def leer_geometria(teselas: list[tuple], geom_proj) -> tuple[np.ndarray, np.ndarray, Any] | None:
+def leer_geometria(teselas: list[tuple], geom_proj, *, conservar_fuera: bool = False) -> tuple[np.ndarray, np.ndarray, Any] | None:
     """Bandas de la cuadrícula de 10 m que cubre una geometría proyectada, uniendo las teselas
-    que toque (todas comparten cuadrícula). Devuelve (bandas NaN fuera, máscara, transform)."""
+    que toque (todas comparten cuadrícula). Devuelve (bandas, máscara interior, transform).
+    ``conservar_fuera`` deja disponibles los valores válidos de las celdas que tocan el borde,
+    aunque su centro quede fuera; sirve para dibujarlas recortadas a la geometría."""
     import rasterio
     from rasterio.features import geometry_mask
     from rasterio.transform import from_origin
@@ -222,7 +224,10 @@ def leer_geometria(teselas: list[tuple], geom_proj) -> tuple[np.ndarray, np.ndar
     if not dentro.any():  # parcela más pequeña que un píxel: se cogen los que toca
         dentro = ~geometry_mask([geom_proj], out_shape=(alto, ancho), transform=tr, all_touched=True)
     arr = out.astype(np.float32)
-    validos = dentro & ~(out == NODATA).any(axis=0)
+    datos_validos = ~(out == NODATA).any(axis=0)
+    validos = dentro & datos_validos
     arr /= ESCALA[:, None, None]
-    arr[:, ~validos] = np.nan
+    arr[:, ~datos_validos] = np.nan
+    if not conservar_fuera:
+        arr[:, ~validos] = np.nan
     return arr, validos, tr

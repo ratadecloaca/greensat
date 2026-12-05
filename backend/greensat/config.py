@@ -37,7 +37,10 @@ class Settings(BaseSettings):
     # Copia en la nube de las redes entrenadas (Supabase, proyecto greensat-motor).
     # La clave SECRETA (Supabase → Project Settings → API Keys → secret) va solo en .env, nunca en el repo.
     supabase_motor_url: str = "https://begrsgqfzbdwtdjfneid.supabase.co"
-    supabase_motor_clave: str = ""
+    supabase_motor_clave: str = ""  # clave secreta: solo en el ordenador que entrena y sube (backend/.env)
+    # Clave publicable del mismo proyecto: es pública por diseño (solo deja leer lo que las políticas RLS permiten,
+    # aquí los modelos). Con ella cualquier compañero descarga las redes ya entrenadas sin configurar nada.
+    supabase_motor_publica: str = "sb_publishable_nSofCvJJh2earTV-5z1QZg_gRJuXsU5"
 
     # --- Web ---
     cors_origins: str = "http://localhost:5173,http://localhost:4173,https://ratadecloaca.github.io"
