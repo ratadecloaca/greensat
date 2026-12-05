@@ -14,7 +14,7 @@ Trabajo académico · Diseño y Gestión de SIG · Ingeniería Geomática · Uni
 ## Índice
 
 1. [Qué hace](#qué-hace)
-2. [Instalación rápida (Windows)](#instalación-rápida-windows)
+2. [Instalación rápida (Windows)](#instalación-rápida-windows) · [Mac](#instalación-rápida-mac)
    - [Para el equipo: usar el proyecto de Earth Engine compartido](#para-el-equipo-usar-el-proyecto-de-earth-engine-compartido)
 3. [Cómo se usa](#cómo-se-usa)
 4. [Cómo funciona por dentro](#cómo-funciona-por-dentro)
@@ -79,6 +79,34 @@ GreenSat.bat
 
 No hace falta entrenar nada ni descargar datos: las redes neuronales ya entrenadas se bajan solas de Supabase (ver [cómo funciona](#cómo-funciona-por-dentro)).
 
+---
+
+## Instalación rápida (Mac)
+
+En Mac se usa **`GreenSat.command`**, que hace lo mismo que `GreenSat.bat`.
+
+Necesitas:
+1. **[Python 3.12 para macOS](https://www.python.org/downloads/macos/)** (instalador *macOS 64-bit universal2*). Al acabar, abre la carpeta *Aplicaciones → Python 3.12* y haz doble clic en **`Install Certificates.command`**: sin este paso falla la conexión con Google.
+2. **[Node.js LTS](https://nodejs.org)** (instalador `.pkg`).
+3. **Git**: abre la app *Terminal*, escribe `xcode-select --install` y acepta. Si ya lo tienes, te lo dirá.
+4. Acceso al proyecto de Earth Engine del equipo ([ver abajo](#para-el-equipo-usar-el-proyecto-de-earth-engine-compartido)) o uno propio.
+
+Después, en *Terminal*:
+
+```bash
+cd ~/Desktop
+git clone https://github.com/ratadecloaca/greensat.git
+```
+
+1. Si te han pasado el `.env` del equipo, guárdalo en `greensat/backend/` con el nombre `.env`. Los archivos que empiezan por punto no se ven en el Finder; pulsa `Cmd + Mayús + .` para verlos.
+2. Haz doble clic en **`greensat/GreenSat.command`**. La primera vez instala todo (5–10 min), abre el navegador para iniciar sesión en Google y luego abre la aplicación en http://localhost:8000.
+
+**Si el Mac no deja abrirlo:**
+- *«No se puede abrir porque es de un desarrollador no identificado»*: haz clic derecho en `GreenSat.command`, elige **Abrir** y luego **Abrir** otra vez. Solo hay que hacerlo la primera vez.
+- *«No tienes permisos»* (pasa si lo descargaste como ZIP en vez de con `git clone`): en Terminal, ejecuta `chmod +x ~/Desktop/greensat/GreenSat.command`.
+
+Los scripts de entrenamiento (`Precalcular.bat`, `Entrenar_Espana.bat`) son solo para Windows. En Mac no hacen falta para usar la aplicación.
+
 ### Para el equipo: usar el proyecto de Earth Engine compartido
 
 Earth Engine no funciona con una contraseña: cada persona inicia sesión con **su propia cuenta de Google**, y esa cuenta necesita permiso en un proyecto registrado para Earth Engine. Para no crear uno cada uno, el equipo usa el **mismo proyecto**.
@@ -96,14 +124,14 @@ Earth Engine no funciona con una contraseña: cada persona inicia sesión con **
 **Cada compañero:**
 1. Instala Python, Node.js y Git ([arriba](#instalación-rápida-windows)).
 2. Clona el repositorio: `git clone https://github.com/ratadecloaca/greensat.git`.
-3. Guarda el `.env` que te han pasado en la carpeta **`greensat\backend\`**. Debe llamarse exactamente `.env`, sin `.txt` al final; activa *Ver → Extensiones de nombre de archivo* en el Explorador para comprobarlo.
-4. Doble clic en **`GreenSat.bat`**. La primera vez:
+3. Guarda el `.env` que te han pasado en la carpeta **`greensat\backend\`** (en Mac, `greensat/backend/`). Debe llamarse exactamente `.env`, sin `.txt` al final; activa *Ver → Extensiones de nombre de archivo* en el Explorador para comprobarlo.
+4. Doble clic en **`GreenSat.bat`** (en Mac, **`GreenSat.command`**). La primera vez:
    - instala todo;
    - abre el navegador para que **inicies sesión con el correo que te dieron de alta**: acepta los permisos y vuelve a la ventana negra;
    - abre la aplicación en http://localhost:8000.
 
 Si aparece un error de permisos de Earth Engine (*Caller does not have required permission* o *not registered*), lo normal es una de estas dos cosas:
-- **Correo equivocado:** iniciaste sesión con otro correo. Borra la carpeta `%USERPROFILE%\.config\earthengine` y vuelve a abrir `GreenSat.bat`.
+- **Correo equivocado:** iniciaste sesión con otro correo. Borra la carpeta `%USERPROFILE%\.config\earthengine` (en Mac, `~/.config/earthengine`) y vuelve a abrir `GreenSat.bat` o `GreenSat.command`.
 - **Permiso recién dado:** espera unos minutos a que se aplique.
 
 ---
@@ -265,7 +293,8 @@ Copia `backend/.env.example` a `backend/.env` (`GreenSat.bat` lo hace solo). **`
 ## Estructura del repositorio
 
 ```
-GreenSat.bat              arranca la aplicación (instala todo la primera vez)
+GreenSat.bat              arranca la aplicación en Windows (instala todo la primera vez)
+GreenSat.command          lo mismo en Mac
 Precalcular.bat           entrena provincias concretas (una persona, una vez al año)
 Entrenar_Espana.bat       entrena todas las provincias (se reanuda solo)
 
