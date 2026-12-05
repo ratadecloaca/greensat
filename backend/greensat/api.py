@@ -88,6 +88,16 @@ def demo():
 
 
 # ----------------------------------------------------------------------------- motor rápido
+import httpx as _httpx  # noqa: E402
+from fastapi.responses import JSONResponse as _JSON  # noqa: E402
+
+
+@app.exception_handler(_httpx.TransportError)
+async def _sin_conexion(_req, exc):  # Catastro, SIGPAC o Supabase no responden (caída de internet)
+    return _JSON(status_code=503, content={"detail": "Sin conexión con los servicios públicos (Catastro/SIGPAC). "
+                                                      "Revisa internet y vuelve a intentarlo."})
+
+
 from .motor.api import router as _router_rapido  # noqa: E402
 
 app.include_router(_router_rapido)
