@@ -98,3 +98,22 @@ VITE_API_URL=http://localhost:8000
 | Meteorología | Open-Meteo | Uso no comercial |
 
 Más detalle en [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md).
+
+## Para el equipo: usar GreenSat sin volver a entrenar
+
+Las redes neuronales ya entrenadas están en **Supabase** y los datos pesados (recintos SIGPAC e imágenes de satélite) se comparten en **zips por provincias** publicados en *Releases* de este repositorio.
+
+1. Clona el repositorio y cambia a la rama `motor-rapido`.
+2. Descarga el último `greensat-datos-*.zip` de *Releases* y déjalo en la carpeta del proyecto.
+3. Abre **`GreenSat.bat`** una vez (instala el servidor y prepara la web) y ciérralo.
+4. Haz doble clic en **`Importar_datos.bat`** (o arrastra el zip encima): añade esas provincias.
+5. Abre **`GreenSat.bat`** otra vez: se abre la portada en el navegador.
+
+| Archivo | Para qué |
+|---|---|
+| `GreenSat.bat` | Arranca la aplicación (si ya está en marcha, solo abre el navegador) |
+| `Entrenar_Espana.bat` | Prepara toda España: descarga, entrena, precalcula y sube las redes a Supabase. Se reanuda solo |
+| `Compartir_datos.bat` | Empaqueta en un zip las provincias terminadas para pasarlas al equipo |
+| `Importar_datos.bat` | Añade un zip de provincias a tu copia |
+
+Si preparas tú una provincia que no venga en los zips, `Entrenar_Espana.bat` descarga primero de Supabase las redes que ya existan y solo descarga las imágenes; no repite el entrenamiento. Para eso necesitas tu propio proyecto de Google Earth Engine en `backend/.env` (`GREENSAT_GEE_PROJECT=...`).
