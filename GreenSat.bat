@@ -18,6 +18,17 @@ if not exist backend\.venv (
   python -m venv backend\.venv || goto :error
   backend\.venv\Scripts\python -m pip install -r backend\requirements.txt || goto :error
 )
+if not exist backend\.env (
+  echo.
+  echo Primera vez: falta tu proyecto de Google Earth Engine.
+  echo   - Crea uno gratis en https://code.earthengine.google.com/register (uso academico^)
+  echo   - Copia su ID ^(por ejemplo: mi-proyecto-123^)
+  echo.
+  set /p GEE_ID=ID del proyecto de Earth Engine: 
+  powershell -NoProfile -Command "(Get-Content backend\.env.example) -replace '^GREENSAT_GEE_PROJECT=.*', ('GREENSAT_GEE_PROJECT=' + $env:GEE_ID) | Set-Content -Encoding UTF8 backend\.env"
+  echo Ahora se abre el navegador para iniciar sesion en Google ^(solo esta vez^)...
+  backend\.venv\Scripts\earthengine authenticate || goto :error
+)
 if not exist frontend\public\demo\portada.json (
   echo Generando los datos de la portada...
   pushd backend

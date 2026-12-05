@@ -1,65 +1,52 @@
-# Motor rápido: todo precalculado por provincia
+# Motor rápido: bajo demanda, para toda España
 
-Objetivo: que la app calcule el potencial de **cualquier parcela de España al instante**.
-Lo pesado (descargar datos, calcular covariables, entrenar la red) se hace **una vez por provincia**
-en el ordenador que hace de servidor; cuando el usuario elige parcelas, solo se lee del disco.
+Objetivo: calcular el potencial de **cualquier parcela de España** sin descargar provincias enteras.
+Solo se entrena una vez al año (una persona) y en disco quedan unos MB; el resto se pide al momento.
 
 ## Uso
 
 ```
-Precalcular.bat 28 23        # Madrid y Jaén
-Precalcular.bat --todas      # toda España (varias horas; se puede cortar y relanzar)
-Precalcular.bat --estado     # qué provincias están listas
-GreenSat.bat                 # abre la app (web + motor) en http://localhost:8000
+GreenSat.bat              # abre la app (web + motor) en http://localhost:8000
+Entrenar_Espana.bat       # (una vez al año, una persona) entrena todas las provincias y las sube a Supabase
+Precalcular.bat 28 23     # entrenar solo Madrid y Jaén
+Precalcular.bat --estado  # qué provincias están entrenadas
 ```
 
 Para entrenar con PyTorch (el script del proyecto) además:
 `backend\.venv\Scripts\pip install -r backend\requirements-entrenamiento.txt --index-url https://download.pytorch.org/whl/cpu`.
 Sin PyTorch se entrena la misma red con NumPy.
 
-## Pasos por provincia (`backend/greensat/motor/precalcular.py`)
+## Entrenamiento por provincia (`backend/greensat/motor/muestras.py`)
 
 | Paso | Qué hace | Equivale en ArcGIS a |
 |---|---|---|
-| 1 · recintos | Todos los recintos con cultivo declarado, en recuadros de ~3 km y 12 hilos, a una base SQLite con índice espacial R*Tree. Nombres de cultivo del FEGA | `descarga_sigpac.py` |
-| 2 · teselas | Rásteres de 8 × 8 km a 10 m con NDVI de verano (15 jun - 15 sep, mediana de cada verano y media desde 2019), su variación entre años, altitud, pendiente, orientación (cos y sen), TWI y clima medio. Calculados en Earth Engine y guardados en disco | `descarga_sentinel.py`, `descarga_mde.py`, herramienta *Covariables* |
-| 3 · modelos | Una red por cultivo con la arquitectura de `RedNeuronal.pyt` (8 neuronas tanh, pinball τ = 0,90), entrenada con píxeles del núcleo de los recintos repartidos por toda la provincia. Validación 80/20 con cobertura global y por tramos | `RedNeuronal.pyt` · *Por cultivo* |
-| 4 · resultados | NDVI medio, potencial y brecha de **todos** los recintos de la provincia, para pintar el mapa | *Predecir* |
+| Recintos | Recintos con cultivo declarado de la provincia (OGC API del FEGA) en una base **temporal** | `descarga_sigpac.py` |
+| Muestra | Hasta 250 recintos por cultivo repartidos por la provincia, sin la franja de 10 m del linde; Earth Engine devuelve unos píxeles de cada uno con NDVI de verano (media 2019-último verano), su variación, altitud, pendiente, orientación (cos y sen), TWI y clima medio | `descarga_sentinel.py`, `descarga_mde.py`, *Covariables*, buffer -10 m |
+| Red | Una por cultivo con la arquitectura de `RedNeuronal.pyt` (8 neuronas tanh, pinball τ = 0,90). Validación 80/20 con cobertura | `RedNeuronal.pyt` · *Por cultivo* |
+| Subida | Redes y muestras compactas (float16) a Supabase | — |
 
-**Actualización anual** (una vez al año, después del 15 de septiembre): `Precalcular.bat --todas --anual`.
-Rehace cada provincia con la nueva campaña PAC y el nuevo verano (nuevos recintos, teselas, redes y
-resultados); las que ya están al día se saltan. Las teselas de cada campaña van en su carpeta
-(`datos_motor/teselas/<año>/`) y las de años anteriores se pueden borrar después.
-
-Cada paso se guarda al terminar: si se corta, al relanzar sigue por donde iba. Mientras trabaja,
-Windows no entra en reposo.
+**Actualización anual** (después del 15 de septiembre): `Precalcular.bat --todas --anual`.
 
 ## En cada consulta (`backend/greensat/motor/consulta.py`)
 
-1. Parcela por clic: búsqueda en el índice espacial local.
-2. Píxeles de la parcela: lectura de las teselas que toca (misma cuadrícula, se unen sin remuestrear).
-3. Red de su provincia y cultivo aplicada con NumPy (milisegundos), brecha y zonas de mejora
-   (reclasificar, filtro mayoritario, eliminar manchas pequeñas, polígonos; como la herramienta *Zonas*).
+1. Parcelas del Catastro (WFS INSPIRE) y recintos SIGPAC de la zona: se piden la primera vez y quedan en caché.
+2. Píxeles: teselas de 1 km pedidas a Earth Engine al pulsar *Calcular* (unos segundos) y guardadas en caché.
+3. Red del cultivo, en este orden: la de su provincia (local o bajada de Supabase) → una entrenada al momento
+   con las muestras del mismo cultivo a 50, 100, 200, 400 km o toda España → la de la provincia más cercana
+   con ese cultivo → si no hay datos en ninguna parte, se avisa.
+4. Brecha píxel a píxel y zonas de mejora (reclasificar, filtro mayoritario, eliminar manchas, polígonos;
+   como la herramienta *Zonas*).
 
-Ni SIGPAC ni Earth Engine intervienen en la consulta.
+## Supabase (proyecto `greensat-motor`)
 
-## Copia en Supabase (proyecto `greensat-motor`)
+Tablas `motor_modelos` (redes), `motor_muestras` (muestras para el radio ampliado) y `motor_provincias`.
+Lectura pública con la clave *publishable* (ya incluida en la app); escribir solo con la clave **secret**
+en `backend/.env` (`GREENSAT_SUPABASE_MOTOR_CLAVE=`), nunca en el repositorio.
 
-Al terminar cada provincia se suben a Supabase sus **redes entrenadas** (tabla `motor_modelos`: pesos,
-normalización y validación; unos KB) y el estado de la provincia (`motor_provincias`). Con
-`--subir-resumen`, también la brecha de cada recinto (`motor_resumen`; solo para provincias piloto,
-porque toda España no cabe en el plan gratuito). Las teselas no se suben: se vuelven a descargar.
+## Espacio
 
-- Esquema: `supabase/motor.sql`. Lectura pública; escribir solo con la clave secreta.
-- Para activarlo: en `backend/.env`, `GREENSAT_SUPABASE_MOTOR_CLAVE=` con la clave **secret** del
-  proyecto (Supabase → Project Settings → API Keys). Nunca en el repositorio.
-- `Precalcular.bat --subir` sube lo ya entrenado; `nube.bajar_modelos()` recupera las redes en otro ordenador.
-
-## Espacio y tiempo
-
-- Teselas: enteros de 16 bits comprimidos, ~5-10 MB cada una. Una provincia, unos pocos GB; toda
-  España, del orden de decenas de GB (solo se descargan teselas con cultivos).
-- Tiempo: lo marca Earth Engine en el paso 2 (8 teselas a la vez). Se mide en la primera provincia.
+- Supabase: unos KB por red y decenas de KB por muestra; toda España, decenas de MB.
+- Cada ordenador: solo la caché de las zonas consultadas (unos MB).
 
 ## Diferencias con ArcGIS (y por qué)
 

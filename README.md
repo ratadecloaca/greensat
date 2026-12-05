@@ -27,10 +27,19 @@ Trabajo académico · Ingeniería GIS · Universidad Politécnica de Madrid.
 
 ## Motor rápido (potencial con la red neuronal, toda España)
 
-Modo **Potencial** del mapa: cada recinto coloreado por su margen de mejora y, al elegir parcelas,
-potencial, brecha píxel a píxel y zonas de mejora **al instante**. Todo se precalcula por provincia
-en el ordenador que hace de servidor (`Precalcular.bat 28 23` o `--todas`) y la app se abre con
-`GreenSat.bat`. Detalles en [docs/motor.md](docs/motor.md).
+Modo **Potencial** del mapa: añades tus parcelas del Catastro, pulsas *Calcular* y sale el NDVI actual,
+el potencial y la brecha píxel a píxel, con el satélite barriendo las parcelas en 3D. Funciona **bajo demanda**:
+recintos SIGPAC, parcelas del Catastro y píxeles de Sentinel-2 se piden al momento y quedan en caché, y las
+redes neuronales (una por provincia y cultivo) se bajan de Supabase. Provincias entrenadas: **Álava, Albacete,
+Alicante y Madrid**; en el resto se usa la red más cercana del mismo cultivo. Detalles en [docs/motor.md](docs/motor.md).
+
+## Empezar en 3 pasos (Windows)
+
+1. Instala [Python 3.11+](https://www.python.org/downloads/) (marca *Add to PATH*), [Node.js 20+](https://nodejs.org) y [Git](https://git-scm.com).
+2. `git clone https://github.com/ratadecloaca/greensat.git`
+3. Doble clic en **`GreenSat.bat`**. La primera vez instala todo, te pide el ID de tu proyecto de
+   Google Earth Engine e inicia sesión en Google (5–10 min). Las siguientes veces abre la web directamente
+   en http://localhost:8000.
 
 ## Estructura
 
