@@ -26,7 +26,10 @@ if not exist backend\.env (
   echo.
   set /p GEE_ID=ID del proyecto de Earth Engine: 
   powershell -NoProfile -Command "(Get-Content backend\.env.example) -replace '^GREENSAT_GEE_PROJECT=.*', ('GREENSAT_GEE_PROJECT=' + $env:GEE_ID) | Set-Content -Encoding UTF8 backend\.env"
-  echo Ahora se abre el navegador para iniciar sesion en Google ^(solo esta vez^)...
+)
+if not exist "%USERPROFILE%\.config\earthengine\credentials" (
+  echo.
+  echo Primera vez: se abre el navegador para iniciar sesion en Google con tu cuenta ^(solo esta vez^)...
   backend\.venv\Scripts\earthengine authenticate || goto :error
 )
 if not exist frontend\public\demo\portada.json (

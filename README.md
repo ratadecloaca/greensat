@@ -15,6 +15,7 @@ Trabajo académico · Diseño y Gestión de SIG · Ingeniería Geomática · Uni
 
 1. [Qué hace](#qué-hace)
 2. [Instalación rápida (Windows)](#instalación-rápida-windows)
+   - [Para el equipo: usar el proyecto de Earth Engine compartido](#para-el-equipo-usar-el-proyecto-de-earth-engine-compartido)
 3. [Cómo se usa](#cómo-se-usa)
 4. [Cómo funciona por dentro](#cómo-funciona-por-dentro)
 5. [Provincias entrenadas y entrenamiento anual](#provincias-entrenadas-y-entrenamiento-anual)
@@ -77,6 +78,33 @@ GreenSat.bat
 > No cierres la ventana negra de `GreenSat.bat` mientras uses la aplicación: al cerrarla se para el servidor.
 
 No hace falta entrenar nada ni descargar datos: las redes neuronales ya entrenadas se bajan solas de Supabase (ver [cómo funciona](#cómo-funciona-por-dentro)).
+
+### Para el equipo: usar el proyecto de Earth Engine compartido
+
+Earth Engine no funciona con una contraseña: cada persona inicia sesión con **su propia cuenta de Google**, y esa cuenta necesita permiso en un proyecto registrado para Earth Engine. Para no crear uno cada uno, el equipo usa el **mismo proyecto**.
+
+**Una vez, el dueño del proyecto** da acceso a cada compañero:
+1. Entra en https://console.cloud.google.com/iam-admin/iam y elige el proyecto de Earth Engine de GreenSat (selector de arriba).
+2. Pulsa **Conceder acceso**.
+3. En *Principales nuevos* escribe el correo de Google del compañero.
+4. Añade estos dos roles:
+   - **Earth Engine Resource Viewer**;
+   - **Service Usage Consumer** (o *Consumidor de Service Usage*).
+5. Pulsa **Guardar**.
+6. Pásale el archivo **`.env` del equipo** por un canal privado (WhatsApp, correo…), **nunca por GitHub**. Solo lleva el ID del proyecto, sin claves secretas.
+
+**Cada compañero:**
+1. Instala Python, Node.js y Git ([arriba](#instalación-rápida-windows)).
+2. Clona el repositorio: `git clone https://github.com/ratadecloaca/greensat.git`.
+3. Guarda el `.env` que te han pasado en la carpeta **`greensat\backend\`**. Debe llamarse exactamente `.env`, sin `.txt` al final; activa *Ver → Extensiones de nombre de archivo* en el Explorador para comprobarlo.
+4. Doble clic en **`GreenSat.bat`**. La primera vez:
+   - instala todo;
+   - abre el navegador para que **inicies sesión con el correo que te dieron de alta**: acepta los permisos y vuelve a la ventana negra;
+   - abre la aplicación en http://localhost:8000.
+
+Si aparece un error de permisos de Earth Engine (*Caller does not have required permission* o *not registered*), lo normal es una de estas dos cosas:
+- **Correo equivocado:** iniciaste sesión con otro correo. Borra la carpeta `%USERPROFILE%\.config\earthengine` y vuelve a abrir `GreenSat.bat`.
+- **Permiso recién dado:** espera unos minutos a que se aplique.
 
 ---
 
@@ -299,7 +327,7 @@ No necesitan internet ni Earth Engine: los servicios externos están simulados. 
 |---|---|
 | `python` no se reconoce | Reinstala Python marcando *Add python.exe to PATH* y abre una consola nueva |
 | `npm` no se reconoce | Instala Node.js LTS y abre una consola nueva |
-| Error de Earth Engine (*not registered*, *project not found*) | Comprueba `GREENSAT_GEE_PROJECT` en `backend\.env` y que el proyecto esté registrado para Earth Engine. Repite `backend\.venv\Scripts\earthengine authenticate` |
+| Error de Earth Engine (*not registered*, *project not found*, *permission*) | Mira [el proyecto compartido](#para-el-equipo-usar-el-proyecto-de-earth-engine-compartido). Comprueba `GREENSAT_GEE_PROJECT` en `backend\.env` y que el proyecto esté registrado para Earth Engine. Repite `backend\.venv\Scripts\earthengine authenticate` |
 | La portada sale en blanco | Borra `frontend\dist` y `frontend\public\demo` y vuelve a abrir `GreenSat.bat` (los regenera) |
 | *Puerto 8000 en uso* | Ya hay un GreenSat abierto: usa esa ventana o ciérrala antes |
 | *No se pudo conectar con el satélite* | Sin internet o Earth Engine no responde: revisa la conexión y vuelve a calcular |
