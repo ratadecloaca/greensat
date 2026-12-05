@@ -181,12 +181,19 @@ def leer_gml(datos: bytes) -> list[tuple[str, float, Any]]:
 
 # ---------------------------------------------------------------------- cruce con el SIGPAC
 def _cruce(base: Base, filas: list[tuple]) -> dict[int, list[tuple]]:
-    """Recintos SIGPAC con cultivo declarado que caen dentro de cada parcela catastral."""
+    """Recintos SIGPAC con cultivo declarado que caen dentro de cada parcela catastral.
+    Los recintos de la zona se piden al SIGPAC la primera vez (y quedan en caché)."""
     if not filas:
         return {}
     geoms = [wkb.loads(f[3]) for f in filas]
     x0 = min(g.bounds[0] for g in geoms); y0 = min(g.bounds[1] for g in geoms)
     x1 = max(g.bounds[2] for g in geoms); y1 = max(g.bounds[3] for g in geoms)
+    try:
+        from .recintos import asegurar_zona
+
+        asegurar_zona(base, x0, y0, x1, y1)
+    except Exception:  # noqa: BLE001  (SIGPAC caído: se usa lo que haya en caché)
+        pass
     arbol = STRtree(geoms)
     res: dict[int, list[tuple]] = {}
     for r in base.recintos_en(x0, y0, x1, y1):

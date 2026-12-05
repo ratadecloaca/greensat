@@ -129,3 +129,45 @@ def descargar(provincia: int, geom_provincia, base: Base, log: Callable[[str], A
                 log(f"   … {hechos}/{len(cajas)} recuadros · {len(mejores)} recintos · {time.time() - t0:.0f} s")
     n = base.guardar_recintos(mejores.values())
     return {"recintos": len(mejores), "nuevos": n, "recuadros": len(cajas), "segundos": round(time.time() - t0)}
+
+
+# ------------------------------------------------------------------------------ bajo demanda
+CELDA = 0.01   # grados (~1 km): los recintos se piden al SIGPAC por celdas de la zona que se mira
+_lock_zonas = __import__("threading").Lock()
+
+
+def asegurar_zona(base: Base, minx: float, miny: float, maxx: float, maxy: float) -> int:
+    """Descarga del SIGPAC (OGC API del FEGA) los recintos con cultivo declarado de las celdas de ~1 km
+    que cubren la caja y aún no estén en la caché local. Devuelve cuántas celdas ha descargado."""
+    import math
+
+    with base.con() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS zonas_sigpac (clave TEXT PRIMARY KEY, fecha TEXT)")
+    claves = [(i, j) for i in range(math.floor(minx / CELDA), math.floor(maxx / CELDA) + 1)
+              for j in range(math.floor(miny / CELDA), math.floor(maxy / CELDA) + 1)]
+    with base.con() as c:
+        hechas = {r[0] for r in c.execute("SELECT clave FROM zonas_sigpac")} if len(claves) > 200 else {
+            r[0] for r in c.execute(f"SELECT clave FROM zonas_sigpac WHERE clave IN ({','.join('?' * len(claves))})",
+                                    [f"{i}:{j}" for i, j in claves])}
+    faltan = [(i, j) for i, j in claves if f"{i}:{j}" not in hechas]
+    if not faltan:
+        return 0
+    if not base.nombres_cultivos():
+        try:
+            base.guardar_cultivos(nombres_cultivos())
+        except Exception:  # noqa: BLE001  (los nombres son un extra)
+            pass
+    mejores: dict[str, tuple] = {}
+    with _cliente() as cli, ThreadPoolExecutor(min(12, len(faltan))) as pool:
+        cajas = [(i * CELDA, j * CELDA, (i + 1) * CELDA, (j + 1) * CELDA) for i, j in faltan]
+        for feats in pool.map(lambda caja: paginas_recuadro(cli, caja), cajas):
+            for f in feats:
+                r = fila(f)
+                if r and (r[0] not in mejores or r[10] > mejores[r[0]][10]):
+                    mejores[r[0]] = r
+    with _lock_zonas:
+        base.guardar_recintos(mejores.values())
+        with base.con() as c:
+            ahora = time.strftime("%Y-%m-%d")
+            c.executemany("INSERT OR REPLACE INTO zonas_sigpac VALUES (?,?)", [(f"{i}:{j}", ahora) for i, j in faltan])
+    return len(faltan)

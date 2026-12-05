@@ -128,11 +128,14 @@ export default function PanelResultado({ pot, potCompleto, parcelas, cultivos, p
                       </div>
                     )}
                     {r.ampliadas.length > 0 && (
-                      <small className="resultado__nota">Pocas parcelas de {r.ampliadas.join(', ')} en tu provincia: se ha ampliado el radio de búsqueda.</small>
+                      <small className="resultado__nota">Pocas parcelas de {r.ampliadas.join(', ')} en tu provincia: se ha usado una red entrenada con parcelas cercanas.</small>
                     )}
                     {r.sinDatos.length > 0 && (
                       <small className="resultado__aviso">No hay parcelas suficientes de {r.sinDatos.join(', ')} ni en toda España para entrenar
                         su red: solo se muestra la vegetación actual.</small>
+                    )}
+                    {r.sinConexion > 0 && (
+                      <small className="resultado__aviso">No se pudo conectar con el satélite (Earth Engine) para {r.sinConexion === 1 ? 'una parcela' : `${r.sinConexion} parcelas`}. Revisa la conexión y vuelve a calcular.</small>
                     )}
                     {r.sinModelo.length > 0 && (
                       <small className="resultado__aviso">Sin red para {r.sinModelo.join(', ')}: solo vegetación actual.</small>

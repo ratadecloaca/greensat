@@ -5,6 +5,8 @@ Nada de esta parte llama a SIGPAC ni a Earth Engine: por eso responde en menos d
 
 from __future__ import annotations
 
+import math
+
 from collections import defaultdict
 from typing import Any
 
@@ -52,7 +54,18 @@ def interior(geom_proj, metros: float = 10.0):
     return dentro
 
 
+def _zona(base: Base, lon: float, lat: float, d: float = 0.004) -> None:
+    """Recintos SIGPAC alrededor del punto (se piden la primera vez)."""
+    try:
+        from .recintos import asegurar_zona
+
+        asegurar_zona(base, lon - d, lat - d, lon + d, lat + d)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def parcela_por_punto(base: Base, lon: float, lat: float) -> dict | None:
+    _zona(base, lon, lat)
     p = Point(lon, lat)
     for fila in base.recintos_en(lon, lat, lon, lat):
         if wkb.loads(fila[12]).contains(p):
@@ -62,6 +75,7 @@ def parcela_por_punto(base: Base, lon: float, lat: float) -> dict | None:
 
 def finca_por_punto(base: Base, lon: float, lat: float) -> list[dict]:
     """La parcela SIGPAC completa que hay en el punto: todos sus recintos, sean del cultivo que sean."""
+    _zona(base, lon, lat)
     p = Point(lon, lat)
     for fila in base.recintos_en(lon, lat, lon, lat):
         if wkb.loads(fila[12]).contains(p):
@@ -121,10 +135,71 @@ def _consejo(brecha: float, pct_alta: float) -> dict[str, str]:
                      "zonas marcadas: riego, marras o fallos de nascencia, compactación, malas hierbas."}
 
 
+def teselas_para(base: Base, provincia: int, geom):
+    """Teselas que cubren la geometría; las que falten se piden a Earth Engine en ese momento."""
+    from .teselas import asegurar
+
+    asegurar(base, provincia, geom.bounds)
+    teselas = base.teselas_en(*geom.bounds)
+    if not teselas:
+        return []
+    from .provincias import PROVINCIAS
+    from .zonas import epsg_utm
+
+    _, lonp, latp = PROVINCIAS.get(provincia, ("", geom.centroid.x, geom.centroid.y))
+    epsg = epsg_utm(lonp, latp)
+    return [t for t in teselas if t[2] == epsg] or teselas
+
+
+def buscar_modelo(base: Base, prov: int, prod: int, lon: float, lat: float) -> tuple[dict | None, str]:
+    """Red para un cultivo en un punto. Orden: la de su provincia (local o de Supabase) → una entrenada con
+    las muestras del mismo cultivo cada vez más lejos (50 km … toda España) → la de la provincia más
+    cercana que tenga ese cultivo. Si no hay nada devuelve {"sin_datos": True, ...}."""
+    from .provincias import PROVINCIAS
+    from .teselas import ultimo_verano
+
+    m = base.modelo(prov, prod)
+    if not m:
+        try:
+            from .nube import bajar_provincia
+
+            if bajar_provincia(base, prov, ultimo_verano()):
+                m = base.modelo(prov, prod)
+        except Exception:  # noqa: BLE001  (sin red: se sigue con lo local)
+            pass
+    if m:
+        return m, "modelo_provincia"
+    from .radio import modelo_ampliado
+
+    m = modelo_ampliado(base, prod, lon, lat)
+    if m and not m.get("sin_datos"):
+        m["provincia_nombre"] = f"parcelas a menos de {m['radio_km']} km" if m["radio_km"] else "toda España"
+        return m, "radio"
+    try:
+        from .nube import bajar_cultivo
+
+        bajar_cultivo(base, prod, ultimo_verano())
+    except Exception:  # noqa: BLE001
+        pass
+    kx = math.cos(math.radians(lat))
+    cerca = sorted((math.hypot((PROVINCIAS[p["provincia"]][1] - lon) * kx, PROVINCIAS[p["provincia"]][2] - lat), p["provincia"])
+                   for p in base.modelos() if p["producto"] == prod and p["provincia"] in PROVINCIAS)
+    if cerca:
+        d, p2 = cerca[0]
+        m2 = base.modelo(p2, prod)
+        m2["provincia_nombre"] = f"{nombre_provincia(p2)} (provincia más cercana con este cultivo)"
+        m2["radio_km"] = round(d * 111.32)
+        return m2, "provincia_cercana"
+    return m, "sin_datos"
+
+
 def _solo_ndvi(base: Base, f: tuple, i: int) -> list[dict]:
     """Píxeles con solo el NDVI de verano (para cultivos sin red entrenada)."""
     geom = wkb.loads(f[12])
-    teselas = base.teselas_en(*geom.bounds)
+    try:
+        teselas = teselas_para(base, f[2], geom)
+    except Exception:  # noqa: BLE001
+        return []
     if not teselas:
         return []
     epsg = teselas[0][2]
@@ -190,20 +265,11 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
         prov, prod = par["referencia"]["provincia"], par["propiedades"]["parc_producto"]
         clave = (prov, prod)
         if clave not in redes:
-            m = base.modelo(prov, prod)
-            origen = "modelo_provincia"
-            if not m and base.hecho(prov, "modelos"):
-                # Pocas parcelas del cultivo en la provincia: red con parcelas del mismo cultivo cada vez más lejos
-                from .radio import modelo_ampliado
-
-                c0 = wkb.loads(f[12]).representative_point()
-                m = modelo_ampliado(base, prod, c0.x, c0.y)
-                if m and m.get("sin_datos"):
-                    sin_datos[clave] = m
-                    m = None
-                elif m:
-                    origen = "radio"
-                    m["provincia_nombre"] = f"parcelas a menos de {m['radio_km']} km" if m["radio_km"] else "toda España"
+            c0 = wkb.loads(f[12]).representative_point()
+            m, origen = buscar_modelo(base, prov, prod, c0.x, c0.y)
+            if m and m.get("sin_datos"):
+                sin_datos[clave] = m
+                m = None
             redes[clave] = (de_dict(m["red"]), m) if m else None
             if m:
                 grupos[clave] = {
@@ -217,8 +283,8 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
                                "entrenado": m["entrenado"]},
                     "_X": [], "_rangos": m.get("rangos")}
         if not redes[clave]:
-            preparada = base.hecho(prov, "modelos")
-            par["potencial"] = {"estado": "sin_modelo" if preparada else "no_preparada"}
+            preparada = True  # bajo demanda: siempre se intenta al menos el NDVI
+            par["potencial"] = {"estado": "sin_modelo"}
             if clave in sin_datos:  # ni ampliando el radio a toda España hay parcelas suficientes de este cultivo
                 par["potencial"]["sin_datos_espana"] = True
                 par["potencial"]["recintos_encontrados"] = sin_datos[clave].get("n_recintos", 0)
@@ -237,9 +303,12 @@ def potencial(base: Base, refs: list[str]) -> dict[str, Any]:
         g["parcelas"].append(i)
 
         geom = wkb.loads(f[12])
-        teselas = base.teselas_en(*geom.bounds)
+        try:
+            teselas = teselas_para(base, prov, geom)
+        except Exception:  # noqa: BLE001  (Earth Engine no responde)
+            teselas = []
         if not teselas:
-            par["potencial"] = {"estado": "no_preparada"}
+            par["potencial"] = {"estado": "sin_conexion"}
             parcelas.append(par)
             continue
         epsg = teselas[0][2]
@@ -374,7 +443,7 @@ def estado(base: Base) -> dict[str, Any]:
     out = []
     for prov, pasos in sorted(est.items()):
         out.append({"provincia": prov, "nombre": nombre_provincia(prov), "pasos": sorted(pasos),
-                    "lista": "resultados" in pasos,
+                    "lista": "modelos" in pasos,
                     "recintos": pasos.get("recintos", {}).get("recintos"),
                     "modelos": pasos.get("modelos", {}).get("modelos")})
     return {"provincias": out, "modelos": base.modelos()}

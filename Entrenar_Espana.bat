@@ -1,6 +1,7 @@
 @echo off
-rem Prepara TODA Espana para el motor rapido: descarga recintos SIGPAC y teselas Sentinel-2,
-rem entrena una red por provincia y cultivo, precalcula resultados y sube las redes a Supabase.
+rem Entrena las redes de TODA Espana (flujo ligero): por cada provincia baja los recintos SIGPAC a una
+rem base temporal, pide a Earth Engine solo una muestra de pixeles de cada cultivo, entrena una red por
+rem cultivo y la sube a Supabase con su muestra. No se guardan imagenes: ocupa unos MB en total.
 rem - Se puede cerrar y volver a abrir: sigue donde lo dejo.
 rem - Si una provincia ya esta entrenada en Supabase (por otro ordenador), descarga las redes y no reentrena.
 rem - Si algo falla, lo vuelve a intentar solo hasta terminar.
@@ -15,9 +16,9 @@ set /a INTENTO=0
 set /a INTENTO+=1
 echo.
 echo ===== Intento %INTENTO% - %date% %time% =====
-.venv\Scripts\python -m greensat.motor.precalcular --todas 2>&1 | powershell -NoProfile -Command "$input | Tee-Object -FilePath precalcular_espana.log -Append"
+.venv\Scripts\python -m greensat.motor.precalcular --todas 2>&1 | powershell -NoProfile -Command "$input | ForEach-Object { $_; Add-Content -Path precalcular_espana.log -Value $_ -Encoding UTF8 }"
 .venv\Scripts\python -m greensat.motor.precalcular --estado > estado.txt 2>&1
-.venv\Scripts\python -c "import sys; from greensat.motor.base import Base; from greensat.motor.provincias import PROVINCIAS; b = Base(); sys.exit(0 if all(b.hecho(p, 'resultados') for p in PROVINCIAS) else 3)"
+.venv\Scripts\python -c "import sys; from greensat.motor.base import Base; from greensat.motor.provincias import PROVINCIAS; b = Base(); sys.exit(0 if all(b.hecho(p, 'modelos') for p in PROVINCIAS) else 3)"
 if %errorlevel%==0 goto :fin
 if %INTENTO% geq 30 goto :rendirse
 echo Quedan provincias por terminar. Reintento en 2 minutos (cierra la ventana para parar)...

@@ -99,21 +99,25 @@ VITE_API_URL=http://localhost:8000
 
 Más detalle en [docs/fuentes-y-licencias.md](docs/fuentes-y-licencias.md).
 
-## Para el equipo: usar GreenSat sin volver a entrenar
+## Para el equipo: usar GreenSat sin entrenar nada
 
-Las redes neuronales ya entrenadas están en **Supabase** y los datos pesados (recintos SIGPAC e imágenes de satélite) se comparten en **zips por provincias** publicados en *Releases* de este repositorio.
+GreenSat funciona **bajo demanda**: no hace falta descargar provincias ni imágenes.
+
+- **Redes neuronales**: están en **Supabase** (una por provincia y cultivo, unos KB). La app baja solo las que necesita.
+- **Recintos SIGPAC y parcelas del Catastro**: se piden por internet la primera vez que miras una zona y quedan en caché.
+- **Imagen de satélite**: al pulsar *Calcular* se piden a Earth Engine solo los píxeles de tus parcelas (2–10 s) y quedan en caché.
+
+Pasos:
 
 1. Clona el repositorio y cambia a la rama `motor-rapido`.
-2. Descarga el último `greensat-datos-*.zip` de *Releases* y déjalo en la carpeta del proyecto.
-3. Abre **`GreenSat.bat`** una vez (instala el servidor y prepara la web) y ciérralo.
-4. Haz doble clic en **`Importar_datos.bat`** (o arrastra el zip encima): añade esas provincias.
-5. Abre **`GreenSat.bat`** otra vez: se abre la portada en el navegador.
+2. Pon tu proyecto de Google Earth Engine en `backend/.env` (`GREENSAT_GEE_PROJECT=...`) y autentícate una vez (`earthengine authenticate`).
+3. Abre **`GreenSat.bat`**: instala lo necesario, prepara la web y abre la portada.
+
+Si un cultivo no tiene red en tu provincia (pocas parcelas), se entrena al momento con las muestras guardadas de ese cultivo en otras provincias, ampliando el radio (50, 100, 200, 400 km, toda España). Si tampoco hay, se usa la red de la provincia más cercana con ese cultivo. Si no hay datos en ninguna parte, la app lo dice.
 
 | Archivo | Para qué |
 |---|---|
 | `GreenSat.bat` | Arranca la aplicación (si ya está en marcha, solo abre el navegador) |
-| `Entrenar_Espana.bat` | Prepara toda España: descarga, entrena, precalcula y sube las redes a Supabase. Se reanuda solo |
-| `Compartir_datos.bat` | Empaqueta en un zip las provincias terminadas para pasarlas al equipo |
-| `Importar_datos.bat` | Añade un zip de provincias a tu copia |
+| `Entrenar_Espana.bat` | Solo una vez al año (lo hace una persona): entrena todas las provincias con muestras de Earth Engine y las sube a Supabase. Se reanuda solo |
 
-Si preparas tú una provincia que no venga en los zips, `Entrenar_Espana.bat` descarga primero de Supabase las redes que ya existan y solo descarga las imágenes; no repite el entrenamiento. Para eso necesitas tu propio proyecto de Google Earth Engine en `backend/.env` (`GREENSAT_GEE_PROJECT=...`).
+Para la presentación conviene abrir antes las zonas de demo y pulsar *Calcular*, así quedan en caché y responden al instante aunque falle la conexión.

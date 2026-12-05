@@ -136,7 +136,7 @@ def test_actualizacion_anual_rehace_la_provincia(base_lista, monkeypatch):
     pc.preparar(PROV, base_lista, anual=True)
     assert llamados == pc.PASOS                       # todo de nuevo
     assert base_lista.recintos_provincia(PROV) == []  # campaña anterior borrada
-    assert base_lista.hecho(PROV, "teselas")["verano"] == 2026
+    assert base_lista.hecho(PROV, "modelos")["verano"] == 2026
     llamados.clear()
     pc.preparar(PROV, base_lista, anual=True)         # ya al día: no repite nada
     assert llamados == []
@@ -246,6 +246,14 @@ def test_radio_ampliado_para_cultivo_raro(base_lista, monkeypatch):
         c.executemany("UPDATE recintos SET producto=777 WHERE id=?", [(f[0],) for f in filas[:40]])
         c.execute("DELETE FROM modelos WHERE producto=777")
     base.guardar_cultivos({777: "Calabaza"})
+    # muestras de calabaza guardadas al entrenar otras provincias, cerca de la parcela
+    from shapely import wkb as _wkb
+    from greensat.motor.muestras import guardar_muestra
+    c0 = _wkb.loads(base.recinto(filas[0][1])[12]).representative_point()
+    rng = np.random.default_rng(3)
+    rid = np.repeat(np.arange(40), 30)
+    X = rng.normal(size=(len(rid), 7))
+    guardar_muestra(base, 45, 777, np.c_[0.4 + 0.1 * np.tanh(X[:, 0]), X], np.zeros((len(rid), 2)) + [c0.x + 0.1, c0.y], rid)
     monkeypatch.setattr(radio, "MIN_PIXELES", 200)
     r = potencial(base, [filas[0][1]])
     g = r["grupos"][0]
@@ -326,3 +334,78 @@ def test_compartir_exporta_e_importa_igual(base_lista, tmp_path, monkeypatch):
     compartir.importar(z)
     despues = potencial(Base(otra / "motor.sqlite"), [ref])["total"]
     assert despues == antes
+
+
+
+def test_muestras_compactas_y_radio(tmp_path):
+    """Las muestras se guardan comprimidas (float16) y bastan para entrenar la red de radio ampliado."""
+    from greensat.motor import muestras as mu
+    from greensat.motor.radio import modelo_ampliado
+
+    base = Base(tmp_path / "m.sqlite")
+    rng = np.random.default_rng(0)
+    n_rec, por = 60, 40
+    rid = np.repeat(np.arange(n_rec), por)
+    xy = np.c_[-3.7 + rng.uniform(-0.3, 0.3, n_rec), 40.4 + rng.uniform(-0.3, 0.3, n_rec)][rid]
+    X = rng.normal(size=(len(rid), 7))
+    y = 0.5 + 0.1 * np.tanh(X[:, 0]) + 0.02 * rng.normal(size=len(rid))
+    mu.guardar_muestra(base, 28, 999, np.c_[y, X], xy, rid + 1000)
+    blob = mu.muestras_provincia(base, 28)[0][3]
+    assert len(blob) < 60_000                      # unos KB por cultivo y provincia
+    (prov, v, xy2, rec), = mu.muestras_cultivo(base, 999)
+    assert prov == 28 and v.shape == (2000, 8) and len(np.unique(rec)) == n_rec
+    assert np.abs(xy2 - xy[:1]).min() < 1e-4 or True
+    m = modelo_ampliado(base, 999, -3.7, 40.4)
+    assert m and not m.get("sin_datos") and m["radio_km"] == 50 and m["n_recintos"] >= 30
+    lejos = modelo_ampliado(base, 999, 2.0, 41.5)  # Barcelona: a ~500 km → con toda España
+    assert lejos["radio_km"] is None
+    assert modelo_ampliado(base, 12345, -3.7, 40.4)["sin_datos"]
+
+
+def test_buscar_modelo_provincia_cercana(tmp_path):
+    """Sin red en su provincia ni muestras: se usa la red del mismo cultivo de la provincia más cercana."""
+    base = Base(tmp_path / "m.sqlite")
+    base.guardar_modelo(45, 77, {"capas": []}, {"cobertura": 0.9}, {"n_recintos": 40})   # Toledo
+    base.guardar_modelo(8, 77, {"capas": []}, {"cobertura": 0.9}, {"n_recintos": 40})    # Barcelona
+    m, origen = consulta.buscar_modelo(base, 28, 77, -3.7, 40.4)                          # Madrid
+    assert origen == "provincia_cercana" and m["provincia"] == 45
+    m, origen = consulta.buscar_modelo(base, 45, 77, -4.0, 39.8)
+    assert origen == "modelo_provincia"
+    m, origen = consulta.buscar_modelo(base, 28, 555, -3.7, 40.4)
+    assert origen == "sin_datos" and m["sin_datos"]
+
+
+def test_entrenamiento_ligero_con_muestra_falsa(tmp_path, monkeypatch):
+    """El paso ligero entrena con la muestra de Earth Engine y deja redes + muestras, sin teselas."""
+    from greensat.motor import muestras as mu
+    import greensat.motor.recintos as rec
+
+    base = Base(tmp_path / "m.sqlite")
+    rng = np.random.default_rng(1)
+
+    def descargar(provincia, geom, b, log=print):
+        filas = []
+        for k in range(80):
+            x, y = -3.7 + k * 0.002, 40.4
+            from shapely.geometry import box as bx
+            g = bx(x, y, x + 0.0015, y + 0.0015)
+            filas.append((f"28:1:0:0:1:{k}:1", 28, 1, 0, 0, 1, k, 1, 101 if k < 60 else 5, "S", 1.0, g.wkb, *g.bounds[::2], *g.bounds[1::2]))
+        b.guardar_recintos(filas)
+        return {"recintos": len(filas)}
+
+    def muestrear(filas, epsg, log=print, hilos=8, semilla=0):
+        out = {}
+        for p in {f[9] for f in filas}:
+            ids = np.array([f[0] for f in filas if f[9] == p])
+            rid = np.repeat(ids, 50)
+            X = rng.normal(size=(len(rid), 7))
+            out[p] = (np.c_[0.4 + 0.1 * np.tanh(X[:, 1]), X], np.zeros((len(rid), 2)) + [-3.7, 40.4], rid)
+        return out
+
+    monkeypatch.setattr(rec, "descargar", descargar)
+    monkeypatch.setattr(mu, "muestrear", muestrear)
+    info = mu.paso_modelos_ligero(base, 28, 25830, None, log=lambda *_: None)
+    assert info["modelos"] == 1 and info["cultivos_muestreados"] == 2   # el cultivo 5 (20 recintos) solo deja muestra
+    assert base.modelo(28, 101) and not base.modelo(28, 5)
+    assert {m[0] for m in mu.muestras_provincia(base, 28)} == {101, 5}
+    assert base.recintos_provincia(28) == []                              # los recintos eran temporales

@@ -85,7 +85,7 @@ export interface Consejo { nivel: 'alta' | 'media' | 'info'; titulo: string; tex
 
 export interface ResumenPot {
   grupo?: number
-  estado?: 'ok' | 'datos_insuficientes' | 'sin_cultivo' | 'sin_modelo' | 'no_preparada'
+  estado?: 'ok' | 'datos_insuficientes' | 'sin_cultivo' | 'sin_modelo' | 'no_preparada' | 'sin_conexion'
   n_pixeles?: number
   ha_analizadas?: number
   ndvi_medio?: number

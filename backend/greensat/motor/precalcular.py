@@ -1,4 +1,9 @@
-"""Precalcula provincias enteras para que la app responda al instante.
+"""Entrena las redes de cada provincia (una vez al año).
+
+Flujo ligero (por defecto): los recintos SIGPAC se bajan a una base temporal, Earth Engine devuelve
+solo una muestra de píxeles de cada cultivo (miles de filas, no la provincia entera) y se entrena la red
+de RedNeuronal.pyt. En disco quedan las redes y una muestra pequeña por cultivo: unos MB para toda
+España, en vez de decenas de GB. La app pide los píxeles de cada parcela al calcular.
 
     python -m greensat.motor.precalcular 28 23            # Madrid y Jaén
     python -m greensat.motor.precalcular --todas          # toda España (deja el PC varias horas)
@@ -34,7 +39,8 @@ from .provincias import PROVINCIAS, nombre
 from .red import a_dict, de_dict, entrenar, hay_torch
 from .zonas import epsg_utm, proyectar
 
-PASOS = ["recintos", "teselas", "modelos", "resultados"]
+PASOS = ["modelos"]                                             # flujo ligero (muestras)
+PASOS_COMPLETO = ["recintos", "teselas", "modelos", "resultados"]  # flujo antiguo (provincia entera)
 MIN_RECINTOS = 30          # recintos de un cultivo para entrenar su red
 MIN_PIXELES = 1500
 MAX_PIXELES = 40000        # píxeles de entrenamiento por cultivo
@@ -201,12 +207,26 @@ def paso_resultados(base: Base, provincia: int) -> dict:
     return {"recintos_con_resultado": len(filas)}
 
 
-FUNCIONES = {"recintos": paso_recintos, "teselas": paso_teselas, "modelos": paso_modelos, "resultados": paso_resultados}
+def paso_modelos_ligero(base: Base, provincia: int) -> dict:
+    from .muestras import paso_modelos_ligero as f
+    from .teselas import geometria_provincia, ultimo_verano
+
+    _, lon, lat = PROVINCIAS[provincia]
+    info = f(base, provincia, epsg_provincia(provincia), geometria_provincia(lon, lat), log=lambda m: log(m))
+    return info | {"verano": ultimo_verano()}
+
+
+FUNCIONES = {"modelos": paso_modelos_ligero}
+FUNCIONES_COMPLETO = {"recintos": paso_recintos, "teselas": paso_teselas, "modelos": paso_modelos,
+                      "resultados": paso_resultados}
 
 
 def campana(base: Base, provincia: int) -> int | None:
-    h = base.hecho(provincia, "teselas")
-    return h.get("verano") if h else None
+    for paso in ("modelos", "teselas"):
+        h = base.hecho(provincia, paso)
+        if h and h.get("verano"):
+            return h["verano"]
+    return None
 
 
 def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool = False,
@@ -215,7 +235,7 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
 
     t0 = time.time()
     log(f"===== {provincia} · {nombre(provincia)} =====")
-    if anual and base.hecho(provincia, "recintos") and campana(base, provincia) != ultimo_verano():
+    if anual and base.estado().get(provincia) and campana(base, provincia) != ultimo_verano():
         log(f"Actualización anual: datos del verano {campana(base, provincia)} → {ultimo_verano()}. Se rehace todo.")
         base.borrar_provincia(provincia)
     if rehacer:
@@ -233,7 +253,7 @@ def preparar(provincia: int, base: Base, rehacer: str | None = None, anual: bool
         if paso == "teselas" and info.get("errores"):
             log(f"{paso}: {info['errores']} teselas con error; relanza para reintentarlas")
             return
-        if paso == "teselas":
+        if paso in ("teselas", "modelos"):
             info["verano"] = ultimo_verano()
         base.marcar(provincia, paso, info | {"segundos": round(time.time() - t1)})
         log(f"{paso}: hecho en {(time.time() - t1) / 60:.1f} min · {info}")
@@ -298,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     provincias = sorted(PROVINCIAS) if a.todas else a.provincias
     if a.subir:
         for prov in provincias or sorted(base.estado()):
-            if base.hecho(prov, "resultados"):
+            if base.hecho(prov, "modelos"):
                 subir(base, prov, a.subir_resumen)
         return 0
     if not provincias:
@@ -325,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
             raise
         except Exception as e:  # una provincia que falla no para las demás
             log(f"ERROR en {nombre(prov)}: {e}")
-    pendientes = [p for p in provincias if p in PROVINCIAS and not base.hecho(p, "resultados")]
+    pendientes = [p for p in provincias if p in PROVINCIAS and not base.hecho(p, "modelos")]
     if pendientes:
         log(f"Quedan {len(pendientes)} provincias sin terminar: {', '.join(nombre(p) for p in pendientes)}")
         return 3  # Entrenar_Espana.bat vuelve a lanzar hasta que no quede ninguna

@@ -85,6 +85,13 @@ class Base:
             c.rollback()
             raise
 
+    def cerrar(self) -> None:
+        """Cierra la conexión de este hilo (para poder borrar una base temporal en Windows)."""
+        c = getattr(_LOCAL, f"con_{self.ruta}", None)
+        if c is not None:
+            c.close()
+            delattr(_LOCAL, f"con_{self.ruta}")
+
     # ------------------------------------------------------------------ estado
     def hecho(self, provincia: int, paso: str) -> dict | None:
         with self.con() as c:
@@ -113,6 +120,11 @@ class Base:
             c.execute("DELETE FROM modelos WHERE provincia=?", (provincia,))
             c.execute("DELETE FROM resultados WHERE provincia=?", (provincia,))
             c.execute("DELETE FROM estado WHERE provincia=?", (provincia,))
+            for sql in ("DELETE FROM muestras WHERE provincia=?", "DELETE FROM zonas_sigpac"):
+                try:  # tablas del flujo ligero (pueden no existir aún)
+                    c.execute(sql, (provincia,) if "?" in sql else ())
+                except sqlite3.OperationalError:
+                    pass
 
     def estado(self) -> dict[int, dict[str, Any]]:
         with self.con() as c:

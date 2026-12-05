@@ -1,7 +1,8 @@
 """Red de un cultivo cuando su provincia no tiene bastantes parcelas para entrenarla.
 
 Se amplía el radio de búsqueda alrededor de la parcela (50 → 100 → 200 → 400 km → toda España, es decir,
-todas las provincias ya preparadas) hasta reunir los recintos y píxeles mínimos, se entrena la misma
+todas las provincias entrenadas) hasta reunir los recintos y píxeles mínimos
+en las MUESTRAS guardadas al entrenar cada provincia (sin descargar nada más), se entrena la misma
 red de RedNeuronal.pyt con ellos y se guarda en la base para la próxima vez. Si ni con toda España hay
 datos, se devuelve None y el resultado lo dice.
 """
@@ -15,18 +16,14 @@ import time
 from datetime import datetime, timezone
 
 import numpy as np
-from pyproj import Transformer
-from shapely import wkb
 
 from .base import Base
 from .red import a_dict, entrenar, hay_torch
-from .teselas import ENTRADAS, IDX, leer_geometria
-from .zonas import proyectar
+from .teselas import ENTRADAS
 
 RADIOS = [50, 100, 200, 400, None]  # km; None = toda España (todas las provincias preparadas)
 MIN_RECINTOS = 30
 MIN_PIXELES = 1500
-MAX_RECINTOS = 350                  # recintos que se leen para entrenar (repartidos al azar)
 MAX_PIXELES = 40000
 _lock = threading.Lock()
 
@@ -35,7 +32,6 @@ CREATE TABLE IF NOT EXISTS modelos_radio (
     producto INTEGER, celda TEXT, radio_km INTEGER, entrenado TEXT, red TEXT, validacion TEXT, meta TEXT,
     PRIMARY KEY (producto, celda));
 """
-INDICE = "CREATE INDEX IF NOT EXISTS recintos_producto ON recintos(producto)"
 
 
 def _celda(lon: float, lat: float) -> str:
@@ -43,54 +39,20 @@ def _celda(lon: float, lat: float) -> str:
     return f"{round(lon * 2) / 2:.1f}:{round(lat * 2) / 2:.1f}"
 
 
-def _candidatos(base: Base, producto: int, lon: float, lat: float, radio_km: int | None) -> list[tuple]:
-    with base.con() as c:
+def _filas_radio(muestras: list[tuple], lon: float, lat: float, radio_km: int | None) -> tuple[np.ndarray, int]:
+    """Filas de muestra (ndvi + entradas) de recintos a menos de radio_km, y cuántos recintos son."""
+    bloques, n_rec = [], 0
+    kx = 111.32 * math.cos(math.radians(lat))
+    for prov, v, xy, rec in muestras:
         if radio_km is None:
-            return c.execute("SELECT id, geom FROM recintos WHERE producto=? ORDER BY random() LIMIT ?",
-                             (producto, MAX_RECINTOS * 3)).fetchall()
-        dy = radio_km / 111.32
-        dx = dy / max(0.2, math.cos(math.radians(lat)))
-        filas = c.execute("SELECT r.id, r.geom FROM recintos_rt t JOIN recintos r ON r.id = t.id "
-                          "WHERE t.maxx >= ? AND t.minx <= ? AND t.maxy >= ? AND t.miny <= ? AND r.producto=?",
-                          (lon - dx, lon + dx, lat - dy, lat + dy, producto)).fetchall()
-    res = []
-    for f in filas:  # círculo, no cuadrado
-        x0, y0, x1, y1 = wkb.loads(f[1]).bounds
-        d = math.hypot(((x0 + x1) / 2 - lon) * 111.32 * math.cos(math.radians(lat)), ((y0 + y1) / 2 - lat) * 111.32)
-        if d <= radio_km:
-            res.append(f)
-    return res
-
-
-def _muestras(base: Base, filas: list[tuple], rng: np.random.Generator) -> tuple[np.ndarray, int]:
-    from .consulta import interior
-
-    cols = [IDX["ndvi_medio"]] + [IDX[e] for e in ENTRADAS]
-    if len(filas) > MAX_RECINTOS:
-        filas = [filas[i] for i in rng.choice(len(filas), MAX_RECINTOS, replace=False)]
-    por_recinto = max(20, MAX_PIXELES // max(1, len(filas)))
-    bloques, usados = [], 0
-    trs: dict[int, Transformer] = {}
-    for _, g in filas:
-        geom = wkb.loads(g)
-        teselas = base.teselas_en(*geom.bounds)
-        if not teselas:
-            continue
-        epsg = teselas[0][2]
-        tr = trs.setdefault(epsg, Transformer.from_crs(4326, epsg, always_xy=True))
-        leido = leer_geometria(teselas, interior(proyectar(geom, tr)))
-        if leido is None:
-            continue
-        arr, validos, _ = leido
-        v = arr[cols][:, validos].T
-        v = v[np.isfinite(v).all(axis=1)]
-        if not len(v):
-            continue
-        if len(v) > por_recinto:
-            v = v[rng.choice(len(v), por_recinto, replace=False)]
-        bloques.append(v)
-        usados += 1
-    return (np.vstack(bloques) if bloques else np.empty((0, len(cols)))), usados
+            sel = np.ones(len(v), dtype=bool)
+        else:
+            d = np.hypot((xy[:, 0] - lon) * kx, (xy[:, 1] - lat) * 111.32)
+            sel = d <= radio_km
+        if sel.any():
+            bloques.append(v[sel])
+            n_rec += len(np.unique(rec[sel]))
+    return (np.vstack(bloques) if bloques else np.empty((0, 1 + len(ENTRADAS)))), n_rec
 
 
 def modelo_ampliado(base: Base, producto: int, lon: float, lat: float, log=lambda m: None) -> dict | None:
@@ -98,10 +60,6 @@ def modelo_ampliado(base: Base, producto: int, lon: float, lat: float, log=lambd
     with _lock:
         with base.con() as c:
             c.executescript(ESQUEMA)
-            try:
-                c.execute(INDICE)
-            except Exception:  # noqa: BLE001  (base ocupada por el precálculo: se crea otra vez)
-                pass
             f = c.execute("SELECT radio_km, entrenado, red, validacion, meta FROM modelos_radio WHERE producto=? AND celda=?",
                           (producto, _celda(lon, lat))).fetchone()
         if f:
@@ -109,14 +67,20 @@ def modelo_ampliado(base: Base, producto: int, lon: float, lat: float, log=lambd
                 return {"sin_datos": True, **json.loads(f[4])}
             return {"radio_km": f[0], "entrenado": f[1], "red": json.loads(f[2]), "validacion": json.loads(f[3]), **json.loads(f[4])}
 
+        from .muestras import muestras_cultivo
+        from .nube import bajar_muestras
+
+        try:  # las muestras de las provincias que entrenaron otros ordenadores
+            bajar_muestras(base, producto)
+        except Exception:  # noqa: BLE001  (sin red: con las locales)
+            pass
+        muestras = muestras_cultivo(base, producto)
         rng = np.random.default_rng(producto)
         mejor = (0, 0)
         for radio in RADIOS:
-            filas = _candidatos(base, producto, lon, lat, radio)
-            if len(filas) < MIN_RECINTOS:
-                mejor = max(mejor, (len(filas), 0))
-                continue
-            datos, usados = _muestras(base, filas, rng)
+            datos, usados = _filas_radio(muestras, lon, lat, radio)
+            if len(datos) > MAX_PIXELES:
+                datos = datos[rng.choice(len(datos), MAX_PIXELES, replace=False)]
             mejor = max(mejor, (usados, len(datos)))
             if usados < MIN_RECINTOS or len(datos) < MIN_PIXELES:
                 continue

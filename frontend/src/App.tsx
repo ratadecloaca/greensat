@@ -186,7 +186,6 @@ function Visor({ onInicio }: { onInicio: () => void }) {
   const ultimaVista = useRef<{ b: [number, number, number, number]; z: number } | null>(null)
   const rango = useMemo(() => rangoNdvi(potencial?.pixeles ?? []), [potencial])
   useEffect(() => { if (modo === 'potencial') estadoMotor().then(setMotor) }, [modo])
-  const provinciasListas = motor?.provincias.filter((p) => p.lista) ?? []
   const claveActual = explotacion.map((c) => c.refcat).sort().join('|')
 
   // Parcelas del Catastro de la vista: se van acumulando (la primera vez en una zona tardan unos segundos)
@@ -388,17 +387,10 @@ function Visor({ onInicio }: { onInicio: () => void }) {
               ver={ver} setVer={setVer} rango={rango} onCerrar={() => { setCalculo(null); setParcelaActiva(null) }} />
           )}
           {cargandoCat && <div className="cargando-cat panel" role="status"><span className="girando" />Cargando parcelas del Catastro…</div>}
-          {motor && !provinciasListas.length && (
-            <div className="aviso-motor panel" role="status">
-              <b>El motor aún no tiene ninguna provincia preparada.</b>
-              <p className="sutil">En la carpeta backend: <code>python -m greensat.motor.precalcular 28 23</code> (Madrid y Jaén)
-                o <code>--todas</code> para toda España. Se hace una vez y después todo responde al instante.</p>
-            </div>
-          )}
-          {!explotacion.length && provinciasListas.length > 0 && (
+          {!explotacion.length && (
             <div className="pista panel">
               <Simbolo size={26} />
-              <span>{zoom < 14.3 ? `Acerca el mapa a tus parcelas · provincias listas: ${provinciasListas.map((x) => x.nombre).join(', ')}`
+              <span>{zoom < 14.3 ? 'Acerca el mapa a tus parcelas (cualquier punto de España)'
                 : <>Toca tus parcelas para añadirlas · <i className="ley-urbano" /> suelo urbano · <i className="ley-sin" /> sin cultivo en SIGPAC</>}</span>
             </div>
           )}

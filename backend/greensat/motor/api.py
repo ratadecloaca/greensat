@@ -43,8 +43,7 @@ def parcela_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Qu
 
     p = f(base(), lon, lat)
     if p is None:
-        raise HTTPException(404, "No hay ningún recinto con cultivo declarado en ese punto "
-                                 "(o su provincia aún no está preparada)")
+        raise HTTPException(404, "No hay ningún recinto con cultivo declarado en ese punto")
     return p
 
 
@@ -88,8 +87,7 @@ def finca_por_punto(lon: float = Query(..., ge=-18.5, le=4.5), lat: float = Quer
 
     r = f(base(), lon, lat)
     if not r:
-        raise HTTPException(404, "No hay ninguna parcela con cultivo declarado en ese punto "
-                                 "(o su provincia aún no está preparada)")
+        raise HTTPException(404, "No hay ninguna parcela con cultivo declarado en ese punto")
     return r
 
 

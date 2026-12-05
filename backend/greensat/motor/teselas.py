@@ -66,7 +66,7 @@ def imagen(region) -> Any:
     media = veranos.mean().rename("ndvi_medio")
     cv = veranos.reduce(ee.Reducer.stdDev()).divide(media.abs().max(0.05)).rename("ndvi_cv")
 
-    dem_col = ee.ImageCollection("COPERNICUS/DEM/GLO30").filterBounds(region).select("DEM")
+    dem_col = ee.ImageCollection("COPERNICUS/DEM/GLO30_2024_1").filterBounds(region).select("DEM")
     dem = dem_col.mosaic().setDefaultProjection(dem_col.first().projection()).rename("altitud")
     pendiente = ee.Terrain.slope(dem).rename("pendiente")
     asp = ee.Terrain.aspect(dem).multiply(math.pi / 180)
@@ -91,14 +91,15 @@ def geometria_provincia(lon: float, lat: float):
     return shape(f.geometry().getInfo())
 
 
-def descargar_tesela(epsg: int, x0: float, y1: float, ruta: Path) -> None:
+def descargar_tesela(epsg: int, x0: float, y1: float, ruta: Path, lado_px: int = LADO_PX) -> None:
     import ee
     import rasterio
 
-    region = ee.Geometry.Rectangle([x0, y1 - LADO_M, x0 + LADO_M, y1], f"EPSG:{epsg}", False)
+    lado_m = lado_px * RES
+    region = ee.Geometry.Rectangle([x0, y1 - lado_m, x0 + lado_m, y1], f"EPSG:{epsg}", False)
     datos = ee.data.computePixels({
         "expression": imagen(region), "fileFormat": "GEO_TIFF",
-        "grid": {"dimensions": {"width": LADO_PX, "height": LADO_PX},
+        "grid": {"dimensions": {"width": lado_px, "height": lado_px},
                  "affineTransform": {"scaleX": RES, "shearX": 0, "translateX": x0,
                                      "shearY": 0, "scaleY": -RES, "translateY": y1},
                  "crsCode": f"EPSG:{epsg}"},
@@ -114,6 +115,58 @@ def descargar_tesela(epsg: int, x0: float, y1: float, ruta: Path) -> None:
         dst.write(arr.astype(np.int16))
         dst.descriptions = tuple(n for n, _ in BANDAS)
     tmp.replace(ruta)
+
+
+# ------------------------------------------------------------------------------ bajo demanda
+LADO_CACHE_PX = 100            # teselas de 1 km: lo justo para las parcelas que se consultan
+LADO_CACHE_M = LADO_CACHE_PX * RES
+
+
+def asegurar(base: Base, provincia: int, bounds4326: tuple[float, float, float, float], hilos: int = 8) -> int:
+    """Descarga de Earth Engine (y guarda en caché) las teselas de 1 km que faltan para cubrir una caja.
+    Así solo se guarda lo que alguien consulta: unos MB en vez de decenas de GB. Devuelve cuántas bajó."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .provincias import PROVINCIAS
+    from .zonas import epsg_utm
+
+    _, lonp, latp = PROVINCIAS.get(provincia, ("", (bounds4326[0] + bounds4326[2]) / 2, (bounds4326[1] + bounds4326[3]) / 2))
+    epsg = epsg_utm(lonp, latp)  # la misma cuadrícula que el precálculo antiguo: se reutilizan sus teselas
+    tr = Transformer.from_crs(4326, epsg, always_xy=True)
+    minx, miny, maxx, maxy = bounds4326
+    xs, ys = tr.transform([minx, maxx, minx, maxx], [miny, miny, maxy, maxy])
+    hay = [t for t in base.teselas_en(*bounds4326) if t[2] == epsg]
+    faltan = []
+    for i in range(math.floor(min(xs) / LADO_CACHE_M), math.floor(max(xs) / LADO_CACHE_M) + 1):
+        for j in range(math.floor(min(ys) / LADO_CACHE_M), math.floor(max(ys) / LADO_CACHE_M) + 1):
+            x0, y0 = i * LADO_CACHE_M, j * LADO_CACHE_M
+            cubierta = any(t[3] <= x0 and t[4] <= y0 and t[5] >= x0 + LADO_CACHE_M and t[6] >= y0 + LADO_CACHE_M for t in hay)
+            if not cubierta:
+                faltan.append((x0, y0))
+    if not faltan:
+        return 0
+    vuelta = Transformer.from_crs(epsg, 4326, always_xy=True)
+    carpeta_cache = carpeta() / "cache" / str(ultimo_verano())
+
+    def una(xy: tuple[float, float]) -> None:
+        x0, y0 = xy
+        ruta = carpeta_cache / f"{epsg}_{int(x0 // LADO_CACHE_M)}_{int(y0 // LADO_CACHE_M)}.tif"
+        if not ruta.exists():
+            for intento in range(3):
+                try:
+                    descargar_tesela(epsg, x0, y0 + LADO_CACHE_M, ruta, LADO_CACHE_PX)
+                    break
+                except Exception:  # noqa: BLE001
+                    if intento == 2:
+                        raise
+                    time.sleep(2 * (intento + 1))
+        lx, ly = vuelta.transform([x0, x0 + LADO_CACHE_M, x0, x0 + LADO_CACHE_M], [y0, y0, y0 + LADO_CACHE_M, y0 + LADO_CACHE_M])
+        base.guardar_tesela(provincia, epsg, (x0, y0, x0 + LADO_CACHE_M, y0 + LADO_CACHE_M), str(ruta),
+                            (min(lx), min(ly), max(lx), max(ly)))
+
+    with ThreadPoolExecutor(min(hilos, len(faltan))) as ex:
+        list(ex.map(una, faltan))
+    return len(faltan)
 
 
 # ------------------------------------------------------------------------------ cuadrícula
