@@ -133,7 +133,7 @@ def _features(elegidos: dict[int, list[tuple]], epsg: int) -> list[dict]:
 
 
 def _pedir(lote: list[dict], epsg: int):
-    """Una petición a Earth Engine: muestras de píxeles de un lote de recintos (DataFrame)."""
+    """Una petición a Earth Engine: muestras de píxeles de un lote de recintos (array: bandas + p + r)."""
     import ee
 
     from .teselas import imagen
@@ -146,7 +146,18 @@ def _pedir(lote: list[dict], epsg: int):
         return img.sample(region=f.geometry(), scale=10, projection=f"EPSG:{epsg}", numPixels=ee.Number(f.get("k")),
                           seed=7, tileScale=4, geometries=False).map(lambda s: s.set({"p": f.get("p"), "r": f.get("r")}))
 
-    return ee.data.computeFeatures({"expression": fc.map(una).flatten(), "fileFormat": "PANDAS_DATAFRAME"})
+    nombres = [n for n, _ in BANDAS] + ["p", "r"]
+    feats, token = [], None
+    while True:  # sin pandas: JSON paginado
+        pet = {"expression": fc.map(una).flatten(), "pageSize": 5000}
+        if token:
+            pet["pageToken"] = token
+        res = ee.data.computeFeatures(pet)
+        feats += res.get("features", [])
+        token = res.get("nextPageToken")
+        if not token:
+            break
+    return np.array([[f["properties"].get(n, NODATA) for n in nombres] for f in feats], dtype=np.float64).reshape(-1, len(nombres))
 
 
 def muestrear(filas: list[tuple], epsg: int, log: Callable[[str], Any] = print, hilos: int = 8,
@@ -179,16 +190,14 @@ def muestrear(filas: list[tuple], epsg: int, log: Callable[[str], Any] = print, 
                 log(f"   . {i}/{len(lotes)} peticiones · {time.time() - t0:.0f} s")
     if not partes:
         return {}
-    import pandas as pd
-
-    df = pd.concat(partes, ignore_index=True)
-    bandas = [n for n, _ in BANDAS]
-    crudo = df[bandas].to_numpy(dtype=np.float64)
+    todo = np.vstack(partes)
+    nb = len(BANDAS)
+    crudo = todo[:, :nb]
     ok = ~(crudo == NODATA).any(axis=1) & np.isfinite(crudo).all(axis=1)
     reales = crudo[ok] / ESCALA[None, :]
     valores = reales[:, [IDX[c] for c in COLS]]
-    prods = df["p"].to_numpy()[ok].astype(int)
-    rids = df["r"].to_numpy()[ok].astype(np.int64)
+    prods = todo[ok, nb].astype(int)
+    rids = todo[ok, nb + 1].astype(np.int64)
     xy = np.array([centro.get(int(r), (np.nan, np.nan)) for r in rids], dtype=np.float64).reshape(-1, 2)
     out = {}
     for p in np.unique(prods):
