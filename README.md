@@ -325,11 +325,12 @@ frontend/                 web (React + TypeScript + Vite + MapLibre + deck.gl)
   src/lib/                llamadas a la API, capas del mapa, tipos
 
 supabase/                 base de datos de Agrofriends y tablas del motor (SQL)
-docs/                     requisitos, arquitectura, metodología, motor y licencias
+docs/                     memoria del proyecto, requisitos, arquitectura, metodología, motor y licencias
 .github/workflows/        tests del backend y publicación de la demo en GitHub Pages
 ```
 
 Más documentación:
+- [docs/memoria.md](docs/memoria.md): memoria del proyecto final ([Word](docs/memoria/Memoria_GreenSat.docx)).
 - [docs/arquitectura.md](docs/arquitectura.md): arquitectura y decisiones de diseño.
 - [docs/metodologia.md](docs/metodologia.md): metodología de la vista Vigor.
 - [docs/motor.md](docs/motor.md): red neuronal, entrenamiento y diferencias con ArcGIS.
