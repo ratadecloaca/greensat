@@ -18,7 +18,7 @@ Diciembre de 2026
 
 **Enfoque.** La aplicación integra el Catastro, el SIGPAC, siete veranos de imágenes Sentinel-2, un modelo digital de elevaciones y datos climáticos. Una red neuronal por provincia y cultivo, entrenada mediante regresión por cuantiles, aprende qué vigor alcanzan las mejores parcelas en cada combinación de relieve y clima. Ese percentil superior es el potencial frente al que se mide cada píxel.
 
-**Resultados.** Una aplicación operativa, instalable con un doble clic en Windows y Mac, que analiza una parcela nueva en 10–20 s. La demostración cubre la provincia de Madrid; un ejecutable entrena el resto de España sin intervención. Se completa con un modelo de negocio *freemium* cuyo punto de equilibrio exige captar en torno a un centenar de suscriptores.
+**Resultados.** Una aplicación operativa, instalable con un doble clic en Windows y Mac, que analiza una parcela nueva en 10–20 s. La demostración cubre la provincia de Madrid; un ejecutable entrena el resto de España sin intervención. El modelo de negocio mantiene la aplicación gratuita para el agricultor y se financia con la venta del activo completo a una organización que quiera ofrecérsela.
 
 **Palabras clave:** SIG, teledetección, Sentinel-2, NDVI, SIGPAC, Catastro, análisis del terreno, red neuronal, regresión por cuantiles, brecha de rendimiento, agricultura de precisión.
 
@@ -365,78 +365,110 @@ El coste de operación en un entorno comercial, que sí requiere licencias de pa
 
 ## 7. Modelo de negocio
 
-### 7.1. Mercado
+El modelo de negocio, elaborado por Yiran Zhang, sigue el lienzo de modelo de negocio (*Business Model Canvas*). Su idea central es que **GreenSat es gratuita para el agricultor** y se financia con la **venta de la aplicación completa** a una organización que quiera ofrecérsela a los agricultores. Funciona, por tanto, como una plataforma con dos tipos de cliente: quien la usa y quien la compra.
 
-El punto de entrada de GreenSat es el SIGPAC, porque todo agricultor que pide ayudas de la PAC declara en él sus parcelas. En la campaña 2026 lo hicieron **más de 563.000 agricultores y ganaderos**, sobre **22,03 millones de hectáreas** ([MAPA, 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-07-28-pac-campa-a-2026.pdf)). Según el INE, en 2023 había 771.047 explotaciones, con una superficie agrícola media de 30,38 ha que crece año tras año ([INE](https://www.ine.es/prodyser/espa_cifras/12_AGRICULTURA_GANADERIA_Y_PESCA.pdf)).
+### 7.1. Lienzo del modelo de negocio
 
-El mercado de la agricultura de precisión ya está en marcha. Alrededor de 180.000 explotaciones españolas usan maquinaria de precisión ([Maldita, con datos de 2023](https://maldita.es/malditateexplica/20250416/campo-agricultura-tecnologia-invernaderos/)). Además, el Gobierno destinó 223,4 millones de euros a 6.655 inversiones en agricultura de precisión ([MAPA, septiembre de 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-09-14-l-planas-john-deere.pdf)).
-
-Con un precio de referencia de 99 € al año por explotación, el tamaño del mercado se estima así:
-
-- **Mercado total (TAM):** los 563.000 solicitantes de la PAC, unos **55,7 millones de euros** al año.
-- **Mercado accesible (SAM):** las 180.000 explotaciones que ya usan tecnología de precisión y son las más propensas a adoptar GreenSat, unos **17,8 millones de euros** al año.
-- **Mercado objetivo (SOM):** 1.600 suscripciones en el tercer año, menos del 1 % del mercado accesible (apartado 7.5).
-
-### 7.2. Propuesta de valor y competencia
-
-GreenSat responde a una pregunta que las herramientas actuales no contestan. Los visores públicos enseñan las parcelas; las plataformas de monitorización por satélite enseñan cómo está la parcela y cómo varía dentro de sí misma; GreenSat dice **cuánto podría dar**, comparándola con las mejores parcelas del mismo cultivo en el mismo tipo de terreno y clima. Además, lo hace sin que el usuario dibuje sus campos: basta con tocarlos en el mapa catastral.
-
-Sus ventajas competitivas son tres: el potencial aprendido de miles de parcelas españolas, que un competidor necesitaría tiempo y conocimiento para replicar; la integración nativa con Catastro y SIGPAC; y la comunidad *Agrofriends*, que genera fidelidad y captación entre vecinos.
-
-### 7.3. Lienzo del modelo de negocio
-
-| Bloque | Contenido |
+| Bloque | Síntesis |
 | --- | --- |
-| Segmentos de clientes | Agricultores profesionales de cultivos herbáceos y leñosos; asesores agronómicos; cooperativas; aseguradoras agrarias |
-| Propuesta de valor | Potencial y brecha de cada parcela en segundos, sin aportar datos ni sensores, sobre el relieve en 3D |
-| Canales | Web y demostración pública; cooperativas y asesores como prescriptores; ferias del sector; vídeos en redes sociales |
-| Relación con clientes | Autoservicio; comunidad *Agrofriends*; soporte por correo |
-| Fuentes de ingresos | Suscripciones anuales *Agricultor* y *Profesional* |
-| Recursos clave | Motor de análisis y redes entrenadas; datos públicos; equipo |
-| Actividades clave | Reentrenamiento anual; evolución de la aplicación; acuerdos con prescriptores |
-| Socios clave | Google Earth Engine; Copernicus, FEGA y Catastro como proveedores de datos; cooperativas |
-| Estructura de costes | Licencia comercial de Earth Engine, base de datos, servidor y marketing |
+| Segmentos de clientes | Usuarios: agricultores que declaran la PAC; cooperativas y asesores. Compradores: administraciones públicas, grandes cooperativas u organizaciones agrarias, empresas del sector |
+| Propuesta de valor | Para el agricultor, el análisis de su parcela en segundos, gratis y sin instalar nada. Para el comprador, un producto que ya funciona en toda España, con metodología documentada, código probado y marca propia |
+| Canales | Web; redes sociales; cooperativas, asesores y organizaciones agrarias; prensa agraria; ferias; *Agrofriends* |
+| Relación con clientes | Autoservicio guiado por reglas de avisos; comunidad *Agrofriends*; transparencia sobre datos y límites |
+| Fuentes de ingresos | Venta del activo: aplicación, código, metodología y marca, en un pago único |
+| Recursos clave | Metodología, software, redes entrenadas, marca, datos abiertos, cálculo en la nube y equipo |
+| Actividades clave | Mantener el análisis rápido y fiable, reentrenar cada campaña, dar a conocer el producto, cumplir licencias y privacidad |
+| Socios clave | FEGA, Google (Earth Engine), Copernicus, IGN, Open-Meteo, EOX, UPM, GitHub y Supabase |
+| Estructura de costes | Prácticamente nula en dinero: datos abiertos y servicios gratuitos para uso no comercial; el coste principal es el tiempo del equipo |
 
-### 7.4. Precios y costes
+### 7.2. Mercado
 
-Se propone un modelo *freemium*: la versión gratuita permite descubrir el valor del producto, y los planes de pago cubren el uso profesional.
+El punto de entrada de GreenSat es el SIGPAC, porque todo agricultor que pide ayudas de la PAC declara en él sus parcelas. En la campaña 2026 lo hicieron **más de 563.000 agricultores y ganaderos**, sobre **22,03 millones de hectáreas** ([MAPA, 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-07-28-pac-campa-a-2026.pdf)). En 2023 había 771.047 explotaciones, con una superficie media de 30,38 ha que crece cada año ([INE](https://www.ine.es/prodyser/espa_cifras/12_AGRICULTURA_GANADERIA_Y_PESCA.pdf)). Alrededor de 180.000 explotaciones usan ya maquinaria de precisión ([Maldita, con datos de 2023](https://maldita.es/malditateexplica/20250416/campo-agricultura-tecnologia-invernaderos/)).
 
-| Plan | Destinatario | Incluye | Precio |
-| --- | --- | --- | --- |
-| Gratis | Cualquier usuario | Vista *Vigor*, *Agrofriends* y un cálculo de potencial al mes | 0 € |
-| Agricultor | Una explotación | Cálculos ilimitados hasta 100 ha, zonas de mejora | 99 €/año |
-| Profesional | Asesores y cooperativas | Varias explotaciones, resumen por cultivo e informes | 1 €/ha/año, mínimo 490 € |
+Del lado de los compradores, la administración está invirtiendo en digitalizar el campo. El Ministerio de Agricultura destinó 223,4 millones de euros a 6.655 inversiones en agricultura de precisión ([MAPA, septiembre de 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-09-14-l-planas-john-deere.pdf)). Una herramienta gratuita, ligada al SIGPAC y lista para usar encaja con ese objetivo.
 
-El plan *Agricultor* cuesta menos que una sola visita técnica o un análisis de suelo, y el plan *Profesional* sigue el pago por hectárea habitual en el sector.
+### 7.3. Segmentos de clientes
 
-El principal coste fijo es la **licencia comercial de Google Earth Engine**: el uso académico es gratuito, pero en explotación comercial el plan básico cuesta 500 $ al mes ([Google Cloud](https://cloud.google.com/earth-engine/pricing)). A ello se suman la base de datos (el plan Pro de Supabase parte de 25 $ al mes, según [Supabase](https://supabase.com/pricing)), un servidor en la nube y el marketing. En total, los costes fijos del primer año se estiman en unos **10.000 €**. El coste variable por cálculo es muy bajo, porque solo se procesan los píxeles de las parcelas elegidas y los resultados quedan en caché.
+**Usuarios.** El cliente principal es el agricultor que cada primavera hace su declaración de la PAC. Conoce bien sus parcelas y su cultivo declarado, que es justo lo que GreenSat necesita para empezar. No todos necesitan lo mismo:
 
-### 7.5. Viabilidad económica
+- Al agricultor de **secano** le preocupa sobre todo la sequía; al de **regadío**, saber si riega bien. Por eso GreenSat compara siempre secano con secano y regadío con regadío cuando hay parcelas suficientes.
+- Quien tiene **olivar o viña** piensa en años; en **cereales y hortalizas** el ciclo empieza y acaba en pocos meses.
 
-**Punto de equilibrio.** Con 10.000 € de costes fijos y 99 € por suscripción, el equilibrio se alcanza con unos **101 suscriptores** del plan *Agricultor*, o con unos 20 del plan *Profesional*. Eso supone el 0,02 % de los solicitantes de la PAC.
+El segundo segmento de usuarios son las **cooperativas y los asesores agrícolas**, que siguen decenas o cientos de parcelas. Para ellos GreenSat es una forma rápida de revisar las parcelas de sus socios y decidir a quién visitar primero.
 
-**Proyección a tres años** (escenario base, sin salarios del equipo):
+**Compradores.** Quien paga no es quien usa la aplicación. Los compradores más claros son tres: una **administración pública** (el Ministerio o una consejería autonómica) que quiera dar a los agricultores una herramienta ligada al SIGPAC; una **cooperativa u organización agraria grande** que la ofrezca como servicio a sus socios; o una **empresa del sector**, como una aseguradora o una empresa de tecnología agrícola, que quiera incorporarla a su oferta.
 
-| Año | Suscriptores Agricultor | Suscriptores Profesional | Ingresos | Costes fijos | Resultado |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 150 | 10 | 19.750 € | 10.000 € | 9.750 € |
-| 2 | 600 | 40 | 79.000 € | 18.000 € | 61.000 € |
-| 3 | 1.500 | 100 | 197.500 € | 30.000 € | 167.500 € |
+**Efecto de red.** Cuantos más agricultores de una comarca usan GreenSat, más interesante es para el siguiente, gracias a *Agrofriends*, y más vale para quien la compra.
 
-Los costes crecen con el uso: más marketing y, a partir del tercer año, un plan superior de Earth Engine. El escenario supone el plan *Profesional* a su precio mínimo, por lo que es conservador en ingresos. Si se supone un coste de captación de unos 30 € por cliente y una permanencia media de tres años (hipótesis a validar), cada suscriptor genera unos 300 € frente a 30 € de coste de captación.
+### 7.4. Propuesta de valor
 
-### 7.6. Estrategia de comercialización
+**Para el agricultor:** una respuesta rápida y fiable. Toca su parcela en el mapa o escribe su referencia y, en segundos, sabe qué vigor tiene, cuánto podría alcanzar y dónde está la diferencia. No paga, no descarga imágenes, no instala nada y no necesita cuenta para el análisis. Alrededor de ese resultado encuentra lo que miraría después: la evolución de la campaña frente a un año normal, la humedad de la vegetación y avisos ante una caída brusca, una parcela que se queda atrás respecto a sus vecinas o un posible estrés hídrico. Las recomendaciones siguen reglas agronómicas fijas y dicen **qué conviene ir a comprobar**. Es una decisión consciente: el satélite ve que la planta tiene menos vigor, pero no sabe por qué.
 
-1. **Lanzamiento en Madrid**, donde las redes ya están entrenadas, con cooperativas y asesores de la zona como primeros clientes y prescriptores.
-2. **Extensión a España** tras ejecutar el entrenamiento nacional, priorizando las provincias con más superficie de cultivos leñosos y herbáceos.
-3. **Crecimiento entre vecinos** a través de *Agrofriends*: un agricultor que comparte su resultado invita a los de su zona.
-4. **Presencia en ferias del sector** y campañas en redes con los vídeos del proyecto.
+**Para el comprador:** no compra una idea, sino un producto que ya funciona en cualquier parcela de España, con una metodología documentada, un código probado y una marca propia, y con la posibilidad de ofrecerlo a sus agricultores desde el primer día.
 
-### 7.7. Aspectos legales
+**Frente a la competencia.** Los visores públicos enseñan las parcelas, y las plataformas de monitorización por satélite muestran cómo está la parcela, normalmente con herramientas avanzadas de pago por hectárea ([OneSoil](https://intercom.help/onesoil/en/articles/5237693-what-is-onesoil)). GreenSat añade el potencial aprendido de miles de parcelas españolas y la integración nativa con Catastro y SIGPAC, y es gratuita para el agricultor.
 
-Los datos del SIGPAC y del Catastro se reutilizan citando su fuente, como exigen sus licencias. El uso comercial de Earth Engine exige la licencia de pago incluida en los costes. *Agrofriends* trata datos personales, por lo que debe cumplir el Reglamento General de Protección de Datos: consentimiento, acceso restringido a los propios datos y derecho de supresión.
+### 7.5. Canales
 
-### 7.8. Comunicación: vídeos
+GreenSat se usa a través de la web. Para darla a conocer se combinan canales digitales con los lugares donde el agricultor ya se informa:
+
+| Canal | Cómo se usa |
+| --- | --- |
+| Redes sociales (Instagram, TikTok, Facebook, YouTube) | Clips cortos con casos de parcelas reales |
+| Anuncios en redes | Campañas pequeñas en el lanzamiento, segmentadas por zona e interés agrícola |
+| WhatsApp | Un mensaje con el vídeo y el enlace |
+| Cooperativas y asesores | Presentación de la herramienta para que la recomienden a sus socios |
+| Organizaciones agrarias y oficinas comarcales | Charlas y folletos donde el agricultor hace la PAC |
+| Prensa agraria y medios locales | Notas de prensa y entrevistas en revistas del sector y radios comarcales |
+| Ferias y jornadas | Demostraciones en directo con la parcela del propio visitante |
+| *Agrofriends* | Cada agricultor que invita a sus vecinos hace la herramienta más útil para todos |
+
+Todos los canales llevan a la web, cuya portada funciona como un breve documental: la cámara viaja desde el espacio hasta una parcela mientras explica cómo trabaja GreenSat.
+
+### 7.6. Relación con clientes
+
+El agricultor debe sentirse acompañado sin que eso exija atención telefónica: el análisis es de autoservicio y las reglas de avisos y recomendaciones hacen el papel del técnico que interpretaría la imagen. La fidelidad la construye *Agrofriends*, que convierte una herramienta de consulta ocasional en una comunidad a la que apetece volver.
+
+Nada de esto funciona sin confianza. Por eso se explica de dónde sale cada dato, se publica cómo se calcula todo y se dice claramente lo que el satélite no puede saber. También se cuida la privacidad: no se usan el número de expediente de la PAC ni los importes de las ayudas, y la ubicación de cada usuario solo se muestra de forma aproximada y si él lo acepta.
+
+### 7.7. Fuentes de ingresos
+
+La fuente de ingresos es la **venta del activo**: la aplicación completa, con su código, su metodología, sus redes entrenadas y su marca, en un pago único a una organización que quiera ofrecérsela a los agricultores. El agricultor sigue sin pagar nada.
+
+La gratuidad es una decisión estratégica. Al agricultor le cuesta probar herramientas digitales, y cualquier precio, por pequeño que sea, es una razón más para no hacerlo. Siendo gratis, la única pregunta que tiene que hacerse es si la herramienta le sirve. Y una base amplia de usuarios es precisamente lo que aumenta el valor del activo para el comprador.
+
+**Valoración.** El precio se negocia con cada comprador. Como referencia, el límite inferior es el coste de reposición: lo que le costaría desarrollarla desde cero, estimado en unos 10.200 € solo en trabajo (apartado 6), sin contar el tiempo hasta tener un producto probado. El límite superior lo marca el valor para el comprador: el alcance entre sus agricultores y el ahorro frente a contratar o desarrollar una solución propia.
+
+**Licencias que debe conocer el comprador.** Earth Engine, Open-Meteo y la imagen de EOX de la portada son gratuitos solo para uso no comercial. Una empresa que explote GreenSat comercialmente debe contratar sus planes de pago (el plan básico comercial de Earth Engine cuesta 500 $ al mes, según [Google Cloud](https://cloud.google.com/earth-engine/pricing)) y sustituir la imagen de la portada. Si es una administración que la ofrece gratis, el cambio es menor, aunque habrá que revisar las condiciones de cada servicio.
+
+### 7.8. Recursos, actividades y socios clave
+
+**Recursos clave.** Las imágenes y los datos del SIGPAC están al alcance de cualquiera; lo que no se puede descargar es la forma de combinarlos, que es el recurso más valioso:
+
+- La **metodología**: el potencial por red neuronal y la comparación con vecinas del mismo cultivo, con reglas de avisos y recomendaciones.
+- El **software**: servidor en FastAPI, web en React con MapLibre y deck.gl, y el motor de cálculo en un módulo propio que se prueba sin conexión.
+- La **marca**: una oliva rodeada por la órbita de un satélite, la tipografía Manrope y una paleta esmeralda, arena, pizarra y oro que se aleja del verde habitual en agricultura.
+- Los **datos** abiertos (FEGA, Sentinel-2, PNOA, meteorología) y el **cálculo en la nube** con Earth Engine, que evita almacenar imágenes.
+- El **equipo**: tres estudiantes de Tecnologías de la Información Geográfica, con apoyo de inteligencia artificial en el desarrollo.
+
+**Actividades clave.** Mantener fina la cadena de análisis de cualquier parcela de España y afinar las reglas de avisos; reentrenar las redes cada campaña; guardar en caché los análisis para no repetir cálculos; llevar *Agrofriends* de la demostración a usuarios reales; dar a conocer el producto; cumplir las licencias y la privacidad; y revisar y validar el código antes de cada entrega.
+
+**Socios clave.** El FEGA aporta los recintos y cultivos declarados; Google, Earth Engine y la máscara de nubes Cloud Score+; Copernicus, las imágenes Sentinel-2; el IGN, la ortofoto PNOA; Open-Meteo, los datos meteorológicos; EOX, la imagen sin nubes de la portada; la UPM, el entorno donde nació el proyecto; y GitHub y Supabase, el alojamiento de la web y de la base de datos. Con todos se cumplen sus licencias y se cita siempre la fuente.
+
+### 7.9. Estructura de costes
+
+Hasta la venta no entran ingresos, así que el modelo solo funciona si los costes son mínimos, y lo son: el gasto en dinero es prácticamente cero. No se almacenan imágenes ni se mantienen servidores de cálculo propios.
+
+- **Equipo** (fijo): el tiempo de los tres fundadores.
+- **Cálculo en Earth Engine** (variable, crece con cada análisis): cuenta gratuita para uso académico y no comercial.
+- **Servidor y base de datos** (fijos): servidores de la UPM o planes gratuitos (Supabase).
+- **Web de demostración** (fijo): GitHub Pages, gratuito.
+- **Meteorología** (variable): Open-Meteo, gratuito para uso no comercial.
+- **Datos SIGPAC, Catastro, Sentinel-2 y PNOA:** sin coste.
+
+Lo que sí se vigila es no superar las cuotas gratuitas, sobre todo en Earth Engine. La respuesta es la caché: un análisis ya hecho no se repite y las parcelas de una misma zona reutilizan los cálculos de sus vecinas, de modo que cada usuario nuevo de una comarca cuesta menos que el anterior.
+
+### 7.10. Comunicación: vídeos
 
 Se produjeron dos vídeos. El de **demostración** recorre la aplicación de principio a fin: portada, selección de parcelas, cálculo con el satélite, zonas de mejora y *Agrofriends*. El **promocional** es una pieza corta para redes sociales que presenta el problema, la solución en una frase y el resultado en 3D. \[Añadir los enlaces.\]
 
@@ -460,7 +492,7 @@ GreenSat convierte un análisis que hoy requiere un técnico SIG en una consulta
 - **Rendimiento:** menos de 30 s para analizar una zona nueva y respuesta inmediata en zonas ya consultadas.
 - **Usabilidad:** que un usuario sin formación complete el recorrido (elegir parcelas, calcular, interpretar) sin ayuda.
 - **Despliegue:** instalación correcta en equipos limpios de ambos sistemas operativos.
-- **Negocio:** alcanzar el punto de equilibrio (unos 100 suscriptores) en el primer año.
+- **Negocio:** número de agricultores activos y de parcelas analizadas por comarca, que es lo que da valor al activo, y cierre de la venta con una organización.
 
 ## 9. Riesgos y limitaciones
 
@@ -469,10 +501,14 @@ GreenSat convierte un análisis que hoy requiere un técnico SIG en una consulta
 | Riesgo | Tipo | Mitigación |
 | --- | --- | --- |
 | Un servicio público deja de responder o cambia su formato | Técnico | Reintentos, caché local, avisos claros y módulos de descarga independientes |
+| Fuerte dependencia de Google Earth Engine | Técnico | Los cálculos están en un módulo propio trasladable a otra plataforma, y la caché reduce el uso |
+| Superar las cuotas gratuitas si el uso crece | Financiero | Caché de análisis y vigilancia del consumo en Earth Engine |
 | Pocas parcelas de referencia para un cultivo | Técnico | Búsqueda en radios crecientes hasta toda España y aviso explícito si no hay datos |
 | Entrenar toda España requiere muchas horas de proceso | Logístico | Demostración en Madrid y ejecutable que entrena de forma desatendida y reanudable |
-| Dependencia de la licencia de Earth Engine | Financiero | Coste incluido en el modelo; el motor podría migrar a otras fuentes de Sentinel-2 |
-| Baja adopción por desconfianza tecnológica | Comercial | Plan gratuito, vídeos, prescriptores de confianza (cooperativas) y comunidad |
+| El cultivo declarado es el de la última campaña publicada y puede no ser el sembrado | Técnico | Se indica como límite del análisis y el dato se actualiza cada campaña |
+| Pocas imágenes útiles en zonas muy nubosas (cornisa cantábrica) | Técnico | Composición de varios veranos y aviso cuando los datos son escasos |
+| Al agricultor le cuesta adoptar herramientas digitales | Comercial | Uso gratuito y sin cuenta, y llegada a través de las cooperativas |
+| No encontrar comprador para el activo | Comercial | Tres perfiles de comprador distintos y un producto ya operativo que se puede demostrar |
 | Filtración de claves o datos personales | Legal | Claves fuera del repositorio, seguridad a nivel de fila y cumplimiento del RGPD |
 
 ### 9.2. Limitaciones
@@ -499,7 +535,7 @@ El trabajo se repartió a partes iguales, unas 110 horas por persona y 330 en to
 
 **Rigor.** La regresión por cuantiles da al potencial un significado preciso: el vigor de las mejores parcelas en el mismo medio físico. La validación por cobertura comprueba que las redes cumplen esa definición.
 
-**Viabilidad.** Todos los datos son públicos, las redes ocupan kilobytes y se entrenan en segundos, y el modelo de negocio cubre sus costes con una fracción mínima del mercado.
+**Viabilidad.** Todos los datos son públicos, las redes ocupan kilobytes y se entrenan en segundos, y el coste de operación es prácticamente nulo, lo que permite ofrecerla gratis al agricultor y financiarla con la venta del activo.
 
 **Sostenibilidad.** El sistema se actualiza solo: Catastro y SIGPAC se consultan siempre al día, y un único ejecutable reentrena las redes cada año para toda España.
 
