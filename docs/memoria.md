@@ -8,6 +8,59 @@ Universidad Politécnica de Madrid — Diseño y Gestión de Sistemas de Informa
 
 Diciembre de 2026
 
+- [Resumen ejecutivo](#resumen-ejecutivo)
+- [1. Introducción](#1-introducción)
+  - [1.1. Contexto del problema](#11-contexto-del-problema)
+  - [1.2. Importancia del SIG](#12-importancia-del-sig)
+  - [1.3. Alcance](#13-alcance)
+- [2. Objetivos](#2-objetivos)
+  - [2.1. Objetivo general](#21-objetivo-general)
+  - [2.2. Objetivos específicos](#22-objetivos-específicos)
+- [3. Justificación](#3-justificación)
+  - [3.1. Razones](#31-razones)
+  - [3.2. Beneficios esperados](#32-beneficios-esperados)
+  - [3.3. Valor añadido del SIG](#33-valor-añadido-del-sig)
+- [4. Marco teórico](#4-marco-teórico)
+  - [4.1. Teledetección y vigor de la vegetación](#41-teledetección-y-vigor-de-la-vegetación)
+  - [4.2. Análisis del terreno](#42-análisis-del-terreno)
+  - [4.3. Brecha de rendimiento](#43-brecha-de-rendimiento)
+  - [4.4. Regresión por cuantiles y redes neuronales](#44-regresión-por-cuantiles-y-redes-neuronales)
+  - [4.5. Proyectos similares](#45-proyectos-similares)
+- [5. Metodología](#5-metodología)
+  - [5.1. Fase 1: definición del problema y usuarios](#51-fase-1-definición-del-problema-y-usuarios)
+  - [5.2. Fase 2: análisis de requerimientos](#52-fase-2-análisis-de-requerimientos)
+  - [5.3. Fase 3: diseño conceptual](#53-fase-3-diseño-conceptual)
+  - [5.4. Fase 4: diseño lógico y físico](#54-fase-4-diseño-lógico-y-físico)
+  - [5.5. Fase 5: adquisición y procesamiento de datos](#55-fase-5-adquisición-y-procesamiento-de-datos)
+  - [5.6. Fase 6: implementación de la lógica y de la red neuronal](#56-fase-6-implementación-de-la-lógica-y-de-la-red-neuronal)
+  - [5.7. Fase 6: la aplicación](#57-fase-6-la-aplicación)
+  - [5.8. Fase 7: pruebas y validación](#58-fase-7-pruebas-y-validación)
+  - [5.9. Fases 8 y 9: documentación, despliegue y mantenimiento](#59-fases-8-y-9-documentación-despliegue-y-mantenimiento)
+  - [5.10. Desarrollo iterativo y cronograma](#510-desarrollo-iterativo-y-cronograma)
+- [6. Recursos necesarios](#6-recursos-necesarios)
+- [7. Modelo de negocio](#7-modelo-de-negocio)
+  - [7.1. Lienzo del modelo de negocio](#71-lienzo-del-modelo-de-negocio)
+  - [7.2. Mercado](#72-mercado)
+  - [7.3. Segmentos de clientes](#73-segmentos-de-clientes)
+  - [7.4. Propuesta de valor](#74-propuesta-de-valor)
+  - [7.5. Canales](#75-canales)
+  - [7.6. Relación con clientes](#76-relación-con-clientes)
+  - [7.7. Fuentes de ingresos](#77-fuentes-de-ingresos)
+  - [7.8. Recursos, actividades y socios clave](#78-recursos-actividades-y-socios-clave)
+  - [7.9. Estructura de costes](#79-estructura-de-costes)
+  - [7.10. Comunicación: vídeos](#710-comunicación-vídeos)
+- [8. Resultados esperados](#8-resultados-esperados)
+  - [8.1. Productos finales](#81-productos-finales)
+  - [8.2. Impacto](#82-impacto)
+  - [8.3. Indicadores de éxito](#83-indicadores-de-éxito)
+- [9. Riesgos y limitaciones](#9-riesgos-y-limitaciones)
+  - [9.1. Riesgos y mitigación](#91-riesgos-y-mitigación)
+  - [9.2. Limitaciones](#92-limitaciones)
+- [10. Reparto del trabajo](#10-reparto-del-trabajo)
+- [11. Conclusiones](#11-conclusiones)
+- [12. Referencias](#12-referencias)
+- [Anexo A. Glosario](#anexo-a-glosario)
+
 ## Resumen ejecutivo
 
 **Descripción.** GreenSat es una aplicación web que, a partir únicamente de las parcelas que un agricultor señala en el mapa, calcula tres magnitudes por píxel: el vigor actual del cultivo, el vigor que podría alcanzar en ese terreno y clima (**potencial**) y la diferencia entre ambos (**brecha de rendimiento**). El resultado se representa sobre el relieve en 3D, junto con las zonas de la finca que más pueden mejorar.
@@ -63,7 +116,7 @@ Diseñar, desarrollar y desplegar una aplicación SIG web que, a partir solo de 
 
 ### 3.1. Razones
 
-La agricultura de precisión está muy concentrada. En la Unión Europea está presente en torno al 18 % de las explotaciones, pero estas gestionan cerca del 44 % de la superficie agraria ([Agronews, con datos de Eurostat 2023](https://www.agronewscastillayleon.com/agricultura-precision-44-superficie-agraria-union-europea)). La adopción crece con el tamaño de la explotación. La razón principal es el coste de entrada: sensores, muestreos o estudios a medida. Una herramienta que solo necesita las parcelas elimina esa barrera.
+La agricultura de precisión está muy concentrada. En la Unión Europea está presente en torno al 18 % de las explotaciones, pero estas gestionan cerca del 44 % de la superficie agraria (Agronews, con datos de Eurostat 2023). La adopción crece con el tamaño de la explotación. La razón principal es el coste de entrada: sensores, muestreos o estudios a medida. Una herramienta que solo necesita las parcelas elimina esa barrera.
 
 ### 3.2. Beneficios esperados
 
@@ -81,9 +134,7 @@ El SIG aporta lo que ninguna fuente aislada da: la comparación de cada píxel c
 
 La vegetación sana absorbe la radiación roja para la fotosíntesis y refleja con fuerza el infrarrojo cercano. El índice de vegetación de diferencia normalizada (NDVI) aprovecha ese contraste (Rouse et al., 1974):
 
-```math
-\mathrm{NDVI} = \frac{\rho_{NIR} - \rho_{R}}{\rho_{NIR} + \rho_{R}}
-```
+<p align="center"><img src="memoria/eq1.png" width="560" alt="Ecuación 1: NDVI"></p>
 
 Toma valores entre −1 y 1; en cultivos, valores altos indican más biomasa y actividad fotosintética. Con Sentinel-2 se usan las bandas B08 (infrarrojo cercano) y B04 (rojo), ambas a 10 m de resolución y con una revisita de unos cinco días.
 
@@ -91,29 +142,25 @@ Toma valores entre −1 y 1; en cultivos, valores altos indican más biomasa y a
 
 El relieve condiciona el agua y la energía que recibe cada punto. A partir de un modelo digital de elevaciones se derivan la **pendiente**, la **orientación** (exposición solar) y el **índice topográfico de humedad** (TWI), que indica dónde tiende a acumularse el agua (Beven y Kirkby, 1979):
 
-```math
-\mathrm{TWI} = \ln\left(\frac{a}{\tan\beta}\right)
-```
+<p align="center"><img src="memoria/eq2.png" width="560" alt="Ecuación 2: índice topográfico de humedad"></p>
 
 donde *a* es el área que drena hacia la celda por unidad de ancho de contorno y β la pendiente local. Un TWI alto señala vaguadas y fondos de ladera, donde el suelo retiene más humedad.
 
 ### 4.3. Brecha de rendimiento
 
-En agronomía, la brecha de rendimiento es la diferencia entre lo que una explotación produce y lo que podría producir con las prácticas, insumos y conocimientos adecuados ([CIMMYT](https://www.cimmyt.org/?p=31107)). El *Global Yield Gap Atlas* lo aplica a escala mundial. Una forma habitual de estimar el techo alcanzable es un percentil alto de los rendimientos observados en la región; por ejemplo, el percentil 95 ([Nature Food, 2024](https://par.nsf.gov/servlets/purl/10508048)). GreenSat adopta esta idea con dos diferencias: trabaja a escala de píxel en lugar de región, y usa el vigor (NDVI) como indicador de la productividad, ya que el rendimiento real no es un dato público.
+En agronomía, la brecha de rendimiento es la diferencia entre lo que una explotación produce y lo que podría producir con las prácticas, insumos y conocimientos adecuados (CIMMYT). El *Global Yield Gap Atlas* lo aplica a escala mundial. Una forma habitual de estimar el techo alcanzable es un percentil alto de los rendimientos observados en la región; por ejemplo, el percentil 95 (Nature Food, 2024). GreenSat adopta esta idea con dos diferencias: trabaja a escala de píxel en lugar de región, y usa el vigor (NDVI) como indicador de la productividad, ya que el rendimiento real no es un dato público.
 
 ### 4.4. Regresión por cuantiles y redes neuronales
 
 La regresión clásica estima la media condicionada. La **regresión por cuantiles** (Koenker y Bassett, 1978) estima un percentil condicionado minimizando la pérdida *pinball*:
 
-```math
-L_\tau(y, \hat{y}) = \max\big(\tau\,(y - \hat{y}),\; (\tau - 1)\,(y - \hat{y})\big)
-```
+<p align="center"><img src="memoria/eq3.png" width="560" alt="Ecuación 3: pérdida pinball"></p>
 
 Con τ = 0,90 quedarse por debajo del valor real penaliza nueve veces más que pasarse, de modo que el modelo converge al percentil 90: el vigor que solo superan el 10 % de las parcelas en las mismas condiciones. Una red neuronal con activaciones no lineales generaliza este planteamiento y captura interacciones (por ejemplo, que una ladera norte sea favorable en clima seco y desfavorable en clima frío) que un modelo lineal no recoge.
 
 ### 4.5. Proyectos similares
 
-- **Plataformas de monitorización por satélite** (por ejemplo, OneSoil): ofrecen NDVI y zonas de productividad dentro de la parcela, normalmente con un plan gratuito y herramientas avanzadas de pago por hectárea ([OneSoil](https://intercom.help/onesoil/en/articles/5237693-what-is-onesoil)). Comparan la parcela consigo misma, no con un potencial externo.
+- **Plataformas de monitorización por satélite** (por ejemplo, OneSoil): ofrecen NDVI y zonas de productividad dentro de la parcela, normalmente con un plan gratuito y herramientas avanzadas de pago por hectárea (OneSoil). Comparan la parcela consigo misma, no con un potencial externo.
 - **Global Yield Gap Atlas:** estima potencial y brecha a escala regional para los grandes cultivos, sin resolución de parcela.
 - **Visores públicos** (SIGPAC, Catastro): ofrecen geometrías y usos, sin análisis.
 
@@ -192,9 +239,7 @@ La integridad espacial se garantiza trabajando cada cálculo en la proyección U
 
 **Procesamiento en Earth Engine.** Para cada verano desde 2019 (15 de junio a 15 de septiembre) se enmascaran las nubes, se calcula el NDVI de cada imagen y se toma la **mediana** del verano, robusta frente a imágenes residuales mal enmascaradas. Después se **promedian los veranos**, para que un año de sequía no determine el resultado, y se calcula el coeficiente de variación entre años como medida de estabilidad:
 
-```math
-\overline{\mathrm{NDVI}} = \frac{1}{A}\sum_{a=1}^{A} \operatorname{mediana}_{t \in a}\,\mathrm{NDVI}_t, \qquad CV = \frac{\sigma_a}{\overline{\mathrm{NDVI}}}
-```
+<p align="center"><img src="memoria/eq4.png" width="560" alt="Ecuación 4: NDVI medio y coeficiente de variación"></p>
 
 En la misma imagen se añaden las variables del terreno y del clima. La orientación se codifica con su coseno (componente norte) y su seno (componente este), para que 359° y 1° sean valores próximos. Las nueve bandas se escalan a enteros y se descargan como GeoTIFF en la proyección UTM de la provincia.
 
@@ -222,11 +267,13 @@ La red recibe siete variables por píxel, todas independientes del manejo:
 
 Cada variable se tipifica con la media y la desviación típica del conjunto de entrenamiento, z = (x − μ)/σ, que se guardan junto a la red para aplicarlas igual en la inferencia. La salida es una sola: el **NDVI potencial**. La arquitectura es un perceptrón multicapa con una capa oculta de ocho neuronas con activación tangente hiperbólica:
 
-```math
-\hat{y} = \sum_{j=1}^{8} v_j \tanh\left(\sum_{i=1}^{7} w_{ji}\, z_i + b_j\right) + c
-```
+<p align="center"><img src="memoria/eq5.png" width="560" alt="Ecuación 5: salida de la red neuronal"></p>
 
 Tiene (7 · 8 + 8) + (8 + 1) = 73 parámetros. El tamaño es deliberado. Con siete entradas, una red mayor no aporta capacidad útil y aumenta el riesgo de sobreajuste. Una red así se entrena en segundos en un portátil sin GPU y se guarda en unos pocos kilobytes, lo que permite distribuirla por internet al instante.
+
+![Figura 2. Arquitectura de la red neuronal](memoria/fig2_red.png)
+
+*Figura 2. Arquitectura de la red neuronal*
 
 #### 5.6.3. Entrenamiento
 
@@ -242,9 +289,7 @@ Se entrena una red por **provincia y cultivo**. La provincia es una unidad lo ba
 
 Una red de percentil 90 no se valida con el error medio, sino con su **cobertura**: la proporción de píxeles de validación cuyo vigor real queda por debajo del potencial predicho.
 
-```math
-C = \frac{1}{n}\sum_{i=1}^{n} \mathbf{1}\left[\,y_i \le \hat{y}_i\,\right]
-```
+<p align="center"><img src="memoria/eq6.png" width="560" alt="Ecuación 6: cobertura"></p>
 
 Si la red ha aprendido el percentil 90, C debe estar en torno a 0,90 sobre datos que no ha visto. Una cobertura muy superior indicaría un potencial inflado, y una muy inferior, un potencial poco exigente. Las redes de la provincia de Madrid usadas en la demostración tienen una cobertura media de 0,90.
 
@@ -265,13 +310,17 @@ Cuando el usuario pulsa *Calcular*:
 2. Se obtienen las teselas de 1 km que cubren cada recinto (de la caché o de Earth Engine) y se leen los píxeles que caen dentro de su geometría.
 3. La red calcula el potencial de cada píxel y se obtiene la brecha, expresada como porcentaje del potencial no alcanzado y acotada entre 0 y 100:
 
-```math
-B = 100 \cdot \frac{\mathrm{NDVI}_{pot} - \overline{\mathrm{NDVI}}}{\mathrm{NDVI}_{pot}}, \qquad 0 \le B \le 100
-```
+<p align="center"><img src="memoria/eq7.png" width="560" alt="Ecuación 7: brecha"></p>
 
 4. Para la representación, la rejilla de 10 m se remuestrea por interpolación bilineal a celdas de 5 m recortadas al límite del recinto, lo que reproduce la forma real de la parcela.
 5. Se agregan los resultados por parcela y por cultivo (vigor medio, potencial, brecha y superficie).
 6. Las **zonas de mejora** se obtienen reclasificando la brecha en tramos, suavizándola con un filtro mayoritario para eliminar píxeles aislados y vectorizando el resultado.
+
+La figura 3 resume este recorrido y el orden en que se busca la red de cada cultivo.
+
+![Figura 3. Recorrido del cálculo](memoria/fig3_flujo.png)
+
+*Figura 3. Recorrido del cálculo*
 
 #### 5.6.7. Entrenamiento anual de España
 
@@ -334,11 +383,11 @@ La aplicación no se diseñó de una vez. Se construyó en sucesivas iteraciones
 6. **Datos bajo demanda.** Se rediseñó el motor para pedir los datos solo al usarse y entrenar con muestras, lo que redujo el almacenamiento de gigabytes a megabytes.
 7. **Despliegue para el equipo.** Instaladores de un doble clic para Windows y Mac, probados en equipos distintos del de quien los programó.
 
-La conclusión metodológica es que probar con casos reales cambia el diseño: varias de las decisiones que más mejoraron la aplicación no estaban en el plan inicial. La figura 2 muestra cómo se solaparon estas iteraciones con el modelo de negocio y los vídeos.
+La conclusión metodológica es que probar con casos reales cambia el diseño: varias de las decisiones que más mejoraron la aplicación no estaban en el plan inicial. La figura 4 muestra cómo se solaparon estas iteraciones con el modelo de negocio y los vídeos.
 
-![Figura 2. Cronograma de GreenSat](memoria/fig2_cronograma.png)
+![Figura 4. Cronograma del proyecto](memoria/fig2_cronograma.png)
 
-*Figura 2. Cronograma de GreenSat*
+*Figura 4. Cronograma del proyecto*
 
 ## 6. Recursos necesarios
 
@@ -351,6 +400,8 @@ La conclusión metodológica es que probar con casos reales cambia el diseño: v
 - *Datos:* Catastro, SIGPAC, Sentinel-2, Copernicus DEM, MERIT Hydro, WorldClim, Open-Meteo y PNOA, todos públicos y gratuitos.
 
 **Presupuesto estimado.** Coste del desarrollo valorado como trabajo profesional:
+
+*Tabla 1. Presupuesto estimado del desarrollo*
 
 | Concepto | Cantidad | Coste |
 | --- | --- | --- |
@@ -369,23 +420,17 @@ El modelo de negocio, elaborado por Yiran Zhang, sigue el lienzo de modelo de ne
 
 ### 7.1. Lienzo del modelo de negocio
 
-| Bloque | Síntesis |
-| --- | --- |
-| Segmentos de clientes | Usuarios: agricultores que declaran la PAC; cooperativas y asesores. Compradores: administraciones públicas, grandes cooperativas u organizaciones agrarias, empresas del sector |
-| Propuesta de valor | Para el agricultor, el análisis de su parcela en segundos, gratis y sin instalar nada. Para el comprador, un producto que ya funciona en toda España, con metodología documentada, código probado y marca propia |
-| Canales | Web; redes sociales; cooperativas, asesores y organizaciones agrarias; prensa agraria; ferias; *Agrofriends* |
-| Relación con clientes | Autoservicio guiado por reglas de avisos; comunidad *Agrofriends*; transparencia sobre datos y límites |
-| Fuentes de ingresos | Venta del activo: aplicación, código, metodología y marca, en un pago único |
-| Recursos clave | Metodología, software, redes entrenadas, marca, datos abiertos, cálculo en la nube y equipo |
-| Actividades clave | Mantener el análisis rápido y fiable, reentrenar cada campaña, dar a conocer el producto, cumplir licencias y privacidad |
-| Socios clave | FEGA, Google (Earth Engine), Copernicus, IGN, Open-Meteo, EOX, UPM, GitHub y Supabase |
-| Estructura de costes | Prácticamente nula en dinero: datos abiertos y servicios gratuitos para uso no comercial; el coste principal es el tiempo del equipo |
+![Figura 5. Lienzo del modelo de negocio de GreenSat](memoria/fig5_lienzo.png)
+
+*Figura 5. Lienzo del modelo de negocio de GreenSat*
+
+Los apartados siguientes desarrollan cada bloque del lienzo.
 
 ### 7.2. Mercado
 
-El punto de entrada de GreenSat es el SIGPAC, porque todo agricultor que pide ayudas de la PAC declara en él sus parcelas. En la campaña 2026 lo hicieron **más de 563.000 agricultores y ganaderos**, sobre **22,03 millones de hectáreas** ([MAPA, 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-07-28-pac-campa-a-2026.pdf)). En 2023 había 771.047 explotaciones, con una superficie media de 30,38 ha que crece cada año ([INE](https://www.ine.es/prodyser/espa_cifras/12_AGRICULTURA_GANADERIA_Y_PESCA.pdf)). Alrededor de 180.000 explotaciones usan ya maquinaria de precisión ([Maldita, con datos de 2023](https://maldita.es/malditateexplica/20250416/campo-agricultura-tecnologia-invernaderos/)).
+El punto de entrada de GreenSat es el SIGPAC, porque todo agricultor que pide ayudas de la PAC declara en él sus parcelas. En la campaña 2026 lo hicieron **más de 563.000 agricultores y ganaderos**, sobre **22,03 millones de hectáreas** (MAPA, 2026). En 2023 había 771.047 explotaciones, con una superficie media de 30,38 ha que crece cada año (INE). Alrededor de 180.000 explotaciones usan ya maquinaria de precisión (Maldita, con datos de 2023).
 
-Del lado de los compradores, la administración está invirtiendo en digitalizar el campo. El Ministerio de Agricultura destinó 223,4 millones de euros a 6.655 inversiones en agricultura de precisión ([MAPA, septiembre de 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-09-14-l-planas-john-deere.pdf)). Una herramienta gratuita, ligada al SIGPAC y lista para usar encaja con ese objetivo.
+Del lado de los compradores, la administración está invirtiendo en digitalizar el campo. El Ministerio de Agricultura destinó 223,4 millones de euros a 6.655 inversiones en agricultura de precisión (MAPA, septiembre de 2026). Una herramienta gratuita, ligada al SIGPAC y lista para usar encaja con ese objetivo.
 
 ### 7.3. Segmentos de clientes
 
@@ -406,11 +451,13 @@ El segundo segmento de usuarios son las **cooperativas y los asesores agrícolas
 
 **Para el comprador:** no compra una idea, sino un producto que ya funciona en cualquier parcela de España, con una metodología documentada, un código probado y una marca propia, y con la posibilidad de ofrecerlo a sus agricultores desde el primer día.
 
-**Frente a la competencia.** Los visores públicos enseñan las parcelas, y las plataformas de monitorización por satélite muestran cómo está la parcela, normalmente con herramientas avanzadas de pago por hectárea ([OneSoil](https://intercom.help/onesoil/en/articles/5237693-what-is-onesoil)). GreenSat añade el potencial aprendido de miles de parcelas españolas y la integración nativa con Catastro y SIGPAC, y es gratuita para el agricultor.
+**Frente a la competencia.** Los visores públicos enseñan las parcelas, y las plataformas de monitorización por satélite muestran cómo está la parcela, normalmente con herramientas avanzadas de pago por hectárea (OneSoil). GreenSat añade el potencial aprendido de miles de parcelas españolas y la integración nativa con Catastro y SIGPAC, y es gratuita para el agricultor.
 
 ### 7.5. Canales
 
 GreenSat se usa a través de la web. Para darla a conocer se combinan canales digitales con los lugares donde el agricultor ya se informa:
+
+*Tabla 2. Canales de difusión*
 
 | Canal | Cómo se usa |
 | --- | --- |
@@ -439,7 +486,7 @@ La gratuidad es una decisión estratégica. Al agricultor le cuesta probar herra
 
 **Valoración.** El precio se negocia con cada comprador. Como referencia, el límite inferior es el coste de reposición: lo que le costaría desarrollarla desde cero, estimado en unos 10.200 € solo en trabajo (apartado 6), sin contar el tiempo hasta tener un producto probado. El límite superior lo marca el valor para el comprador: el alcance entre sus agricultores y el ahorro frente a contratar o desarrollar una solución propia.
 
-**Licencias que debe conocer el comprador.** Earth Engine, Open-Meteo y la imagen de EOX de la portada son gratuitos solo para uso no comercial. Una empresa que explote GreenSat comercialmente debe contratar sus planes de pago (el plan básico comercial de Earth Engine cuesta 500 $ al mes, según [Google Cloud](https://cloud.google.com/earth-engine/pricing)) y sustituir la imagen de la portada. Si es una administración que la ofrece gratis, el cambio es menor, aunque habrá que revisar las condiciones de cada servicio.
+**Licencias que debe conocer el comprador.** Earth Engine, Open-Meteo y la imagen de EOX de la portada son gratuitos solo para uso no comercial. Una empresa que explote GreenSat comercialmente debe contratar sus planes de pago (el plan básico comercial de Earth Engine cuesta 500 $ al mes, según Google Cloud) y sustituir la imagen de la portada. Si es una administración que la ofrece gratis, el cambio es menor, aunque habrá que revisar las condiciones de cada servicio.
 
 ### 7.8. Recursos, actividades y socios clave
 
@@ -498,6 +545,8 @@ GreenSat convierte un análisis que hoy requiere un técnico SIG en una consulta
 
 ### 9.1. Riesgos y mitigación
 
+*Tabla 3. Riesgos y estrategias de mitigación*
+
 | Riesgo | Tipo | Mitigación |
 | --- | --- | --- |
 | Un servicio público deja de responder o cambia su formato | Técnico | Reintentos, caché local, avisos claros y módulos de descarga independientes |
@@ -523,6 +572,8 @@ GreenSat convierte un análisis que hoy requiere un técnico SIG en una consulta
 
 El trabajo se repartió a partes iguales, unas 110 horas por persona y 330 en total. Las revisiones de cada iteración se hicieron entre los tres.
 
+*Tabla 4. Reparto del trabajo*
+
 | Miembro | Responsabilidad | Horas |
 | --- | --- | --- |
 | Carlos del Valle Fontán | Lógica de la aplicación y redes neuronales: integración de datos, motor de cálculo, entrenamiento y validación, servidor y bases de datos. Redacción de la memoria | 110 |
@@ -545,23 +596,39 @@ El trabajo se repartió a partes iguales, unas 110 horas por persona y 330 en to
 
 ## 12. Referencias
 
+**Bibliografía científica**
+
 1. Beven, K. J. y Kirkby, M. J. (1979). A physically based, variable contributing area model of basin hydrology. *Hydrological Sciences Bulletin*, 24(1), 43–69.
 2. Gorelick, N. et al. (2017). Google Earth Engine: planetary-scale geospatial analysis for everyone. *Remote Sensing of Environment*, 202, 18–27.
 3. Kingma, D. P. y Ba, J. (2015). Adam: a method for stochastic optimization. *International Conference on Learning Representations*.
 4. Koenker, R. y Bassett, G. (1978). Regression quantiles. *Econometrica*, 46(1), 33–50.
 5. Rouse, J. W. et al. (1974). Monitoring vegetation systems in the Great Plains with ERTS. *NASA Special Publication*, 351, 309–317.
-6. Copernicus. Sentinel-2 y Copernicus DEM. https://dataspace.copernicus.eu
-7. Dirección General del Catastro. Servicios INSPIRE de cartografía catastral. https://www.sedecatastro.gob.es
-8. Fondo Español de Garantía Agraria. SIGPAC. https://sigpac-hubcloud.es
-9. CIMMYT. [Definición de brecha de rendimiento](https://www.cimmyt.org/?p=31107).
-10. Attainable yield and yield gaps (2024). [Nature Food](https://par.nsf.gov/servlets/purl/10508048).
-11. Ministerio de Agricultura, Pesca y Alimentación (2026). [Solicitud única de la PAC 2026](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-07-28-pac-campa-a-2026.pdf).
-12. Ministerio de Agricultura, Pesca y Alimentación (2026). [Inversiones en agricultura de precisión](https://www.mapa.gob.es/dam/mapa/contenido/prensa/notas-de-prensa/documentos/documentos-2026/26-09-14-l-planas-john-deere.pdf).
-13. Instituto Nacional de Estadística. [España en cifras: agricultura](https://www.ine.es/prodyser/espa_cifras/12_AGRICULTURA_GANADERIA_Y_PESCA.pdf).
-14. Agronews Castilla y León, con datos de Eurostat. [La agricultura de precisión en la UE](https://www.agronewscastillayleon.com/agricultura-precision-44-superficie-agraria-union-europea).
-15. Maldita.es. [Tecnología en las explotaciones agrícolas españolas](https://maldita.es/malditateexplica/20250416/campo-agricultura-tecnologia-invernaderos/).
-16. Google Cloud. [Precios de Google Earth Engine](https://cloud.google.com/earth-engine/pricing). Supabase. [Precios](https://supabase.com/pricing). OneSoil. [Qué es OneSoil](https://intercom.help/onesoil/en/articles/5237693-what-is-onesoil).
-17. Repositorio de GreenSat: https://github.com/ratadecloaca/greensat
+6. Nature Food (2024). Estudio global sobre rendimientos alcanzables y brechas de rendimiento.
+7. CIMMYT. Definición de brecha de rendimiento.
+
+**Fuentes de datos**
+
+8. Programa Copernicus (Unión Europea y ESA). Sentinel-2 MSI nivel 2A y Copernicus DEM GLO-30.
+9. Dirección General del Catastro. Servicios INSPIRE de cartografía catastral.
+10. Fondo Español de Garantía Agraria (FEGA). Sistema de Información Geográfica de Parcelas Agrícolas (SIGPAC), servicio OGC API – Features.
+11. Instituto Geográfico Nacional. Plan Nacional de Ortofotografía Aérea (PNOA).
+12. Yamazaki, D. et al. (2019). MERIT Hydro: a high-resolution global hydrography map. *Water Resources Research*, 55, 5053–5073.
+13. Hijmans, R. J. et al. (2005). Very high resolution interpolated climate surfaces for global land areas (WorldClim). *International Journal of Climatology*, 25, 1965–1978.
+
+**Mercado y sector**
+
+14. Ministerio de Agricultura, Pesca y Alimentación (MAPA) (2026). Nota de prensa sobre la solicitud única de la PAC de la campaña 2026, 28 de julio de 2026.
+15. Ministerio de Agricultura, Pesca y Alimentación (MAPA) (2026). Nota de prensa sobre las inversiones en agricultura de precisión, 14 de septiembre de 2026.
+16. Instituto Nacional de Estadística (INE). España en cifras: agricultura, ganadería y pesca, con datos de la Encuesta sobre la Estructura de las Explotaciones Agrícolas 2023.
+17. Eurostat (2023), recogido por Agronews Castilla y León. Uso de la agricultura de precisión en la Unión Europea.
+18. Maldita.es (2025). Uso de tecnología en las explotaciones agrícolas españolas, con datos del INE de 2023.
+19. Google Cloud. Planes y precios de Google Earth Engine.
+20. OneSoil. Documentación de la plataforma.
+
+**Documentos del proyecto**
+
+21. Zhang, Y. (2026). *GreenSat: memoria del Business Model Canvas*. Documento interno del equipo.
+22. Repositorio de código de GreenSat en GitHub (ratadecloaca/greensat).
 
 ## Anexo A. Glosario
 
