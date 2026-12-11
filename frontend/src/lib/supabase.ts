@@ -5,6 +5,25 @@ import { createClient, type Session } from '@supabase/supabase-js'
 const URL_SUPABASE = 'https://znvwcetukopgmccoinok.supabase.co'
 const CLAVE_PUBLICA = 'sb_publishable_Hu4JUoe2tubTF1c2hHEwpQ_mZfE5UrD'
 
+// Cuentas con NOMBRE DE USUARIO (p. ej. «carlos.delvalle»): Supabase solo entiende emails, así que el
+// usuario se guarda como una dirección interna de un dominio sin buzón. Nunca se le envía correo: solo
+// se permite cuando el proyecto no pide confirmar el email (si no, la cuenta no se podría activar).
+const DOMINIO_USUARIOS = 'usuarios.greensat.ratadecloaca.github.io'
+export const esUsuario = (v: string) => !v.includes('@')
+export const USUARIO_VALIDO = /^[a-z0-9][a-z0-9._-]{2,39}$/
+/** «Carlos.DelValle» → dirección interna; un email se deja tal cual (en minúsculas y sin espacios). */
+export const aEmail = (v: string) => {
+  const s = v.trim().toLowerCase()
+  return esUsuario(s) ? `${s}@${DOMINIO_USUARIOS}` : s
+}
+/** ¿Las cuentas nuevas quedan activas al momento, sin correo de confirmación? */
+export async function altaSinCorreo(): Promise<boolean> {
+  try {
+    const r = await fetch(`${URL_SUPABASE}/auth/v1/settings`, { headers: { apikey: CLAVE_PUBLICA } })
+    return !!(await r.json())?.mailer_autoconfirm
+  } catch { return false }
+}
+
 export const sb = createClient(URL_SUPABASE, CLAVE_PUBLICA, {
   auth: { persistSession: true, autoRefreshToken: true },
 })
@@ -61,9 +80,10 @@ export function hace(fecha: string) {
 /** Errores de Supabase traducidos para el usuario. */
 export function textoError(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
-  if (/Invalid login credentials/i.test(m)) return 'Email o contraseña incorrectos.'
+  if (/Invalid login credentials/i.test(m)) return 'Usuario (o email) o contraseña incorrectos.'
   if (/Email not confirmed/i.test(m)) return 'Aún no has confirmado tu email: revisa tu correo.'
-  if (/already registered|already been registered/i.test(m)) return 'Ya existe una cuenta con ese email.'
+  if (/already registered|already been registered/i.test(m)) return 'Ya existe una cuenta con ese usuario o email: entra con su contraseña.'
+  if (/email_address_invalid|Email address .* is invalid/i.test(m)) return 'Ese email no es válido.'
   if (/Password should be at least/i.test(m)) return 'La contraseña debe tener al menos 6 caracteres.'
   if (/rate limit/i.test(m)) return 'Demasiados intentos seguidos. Espera unos minutos.'
   if (/row-level security/i.test(m)) return 'No tienes permiso para hacer eso.'

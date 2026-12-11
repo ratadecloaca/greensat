@@ -1,25 +1,39 @@
 import { PathLayer, SolidPolygonLayer } from '@deck.gl/layers'
+import type { Tramo } from './satelite'
 
 interface CeldaMin { px: { lon: number; lat: number } }
 
 /**
- * «Barra satelital» del escaneo: una cortina de luz dorada que recorre la parcela en diagonal
- * y deja crecer las columnas a su paso. Recorta la barra a lo ancho de la parcela.
- * `prog` va de 0 a 1 (fuera de ese rango no se dibuja).
+ * Tramo de la línea de barrido para un progreso dado: recta diagonal lon·k + lat = s,
+ * recortada al ancho de la parcela. `null` fuera de la pasada.
  */
-export function capasBarrido(id: string, celdas: CeldaMin[], lat0: number, prog: number, alto = 40) {
-  if (!celdas.length || prog <= 0 || prog >= 1.08) return []
+export function lineaBarrido(celdas: CeldaMin[], lat0: number, prog: number): Tramo | null {
+  if (!celdas.length || prog <= 0 || prog >= 1.08) return null
   const k = Math.cos((lat0 * Math.PI) / 180)
-  const proy = celdas.map((c) => c.px.lon * k + c.px.lat)
-  const mn = Math.min(...proy), mx = Math.max(...proy)
+  let mn = Infinity, mx = -Infinity
+  for (const c of celdas) { const v = c.px.lon * k + c.px.lat; if (v < mn) mn = v; if (v > mx) mx = v }
   const s = mn + (mx - mn) * Math.min(1, prog)
   // la recta lon·k + lat = s; se recorre por longitud: lat = s − k·lon
   const banda = 1.6e-4
-  let lons = celdas.filter((_, i) => Math.abs(proy[i] - s) < banda).map((c) => c.px.lon)
-  if (!lons.length) lons = celdas.map((c) => c.px.lon)
+  let l1 = Infinity, l2 = -Infinity
+  for (const c of celdas) {
+    if (Math.abs(c.px.lon * k + c.px.lat - s) < banda) { l1 = Math.min(l1, c.px.lon); l2 = Math.max(l2, c.px.lon) }
+  }
+  if (l1 > l2) for (const c of celdas) { l1 = Math.min(l1, c.px.lon); l2 = Math.max(l2, c.px.lon) }
   const margen = 12 / (111320 * k)
-  const l1 = Math.min(...lons) - margen, l2 = Math.max(...lons) + margen
-  const p1 = [l1, s - k * l1], p2 = [l2, s - k * l2]
+  l1 -= margen; l2 += margen
+  return [[l1, s - k * l1], [l2, s - k * l2]]
+}
+
+/**
+ * «Barra satelital» del escaneo: una cortina de luz dorada (oro de la marca) que recorre la parcela
+ * en diagonal y deja crecer las columnas a su paso. `prog` va de 0 a 1 (fuera de ese rango no se dibuja).
+ */
+export function capasBarrido(id: string, celdas: CeldaMin[], lat0: number, prog: number, alto = 40) {
+  const tramo = lineaBarrido(celdas, lat0, prog)
+  if (!tramo) return []
+  const [p1, p2] = tramo
+  const k = Math.cos((lat0 * Math.PI) / 180)
   // grosor de la cortina: ~2 m a cada lado, en la dirección normal (k, 1)
   const n = Math.hypot(k, 1), g = 2 / 111320
   const nx = (k / n) * g / k, ny = (1 / n) * g
@@ -29,7 +43,7 @@ export function capasBarrido(id: string, celdas: CeldaMin[], lat0: number, prog:
   return [
     new SolidPolygonLayer({
       id: `${id}-muro`, data: [{ pol: muro }], getPolygon: (d: any) => d.pol, extruded: true,
-      getElevation: alto, getFillColor: [255, 214, 110, Math.round(110 * apagar)], material: false,
+      getElevation: alto, getFillColor: [227, 178, 60, Math.round(105 * apagar)], material: false,
     }),
     new PathLayer({
       id: `${id}-halo`, data: [{ path: linea }], getPath: (d: any) => d.path,
@@ -37,7 +51,7 @@ export function capasBarrido(id: string, celdas: CeldaMin[], lat0: number, prog:
     }),
     new PathLayer({
       id: `${id}-linea`, data: [{ path: linea }], getPath: (d: any) => d.path,
-      getColor: [255, 246, 220, Math.round(255 * apagar)], getWidth: 3, widthUnits: 'pixels', capRounded: true,
+      getColor: [247, 242, 231, Math.round(255 * apagar)], getWidth: 3, widthUnits: 'pixels', capRounded: true,
     }),
   ]
 }

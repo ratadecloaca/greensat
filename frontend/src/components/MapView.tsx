@@ -8,7 +8,8 @@ import { VARIABLES, color, rangoNdvi } from '../lib/colors'
 import { estiloBase } from '../lib/mapa'
 import { type InfoCultivo } from '../lib/capas'
 import { CapasExplotacion, blindarBucle } from '../lib/mapaNativo'
-import { capasBarrido } from '../lib/barrido'
+import { capasBarrido, lineaBarrido } from '../lib/barrido'
+import { Satelite } from '../lib/satelite'
 
 export const ALTURA_MAX = 46 // metros de exageración vertical de las columnas
 const LADO = 10 // píxel Sentinel-2
@@ -92,34 +93,6 @@ export function celdas<P extends { lon: number; lat: number } = Pixel>(px: P[]):
   }))
 }
 
-/** Línea luminosa que barre los píxeles mientras crecen las columnas (la «pasada»). */
-function escaneo(lista: Celda<{ lon: number; lat: number }>[], progreso: number): any[] {
-  if (!(progreso > 0 && progreso < 1.15) || !lista.length) return []
-  let sx = 0, sy = 0
-  for (const c of lista) { sx += c.px.lon; sy += c.px.lat }
-  const c0 = [sx / lista.length, sy / lista.length]
-  const k = Math.cos((c0[1] * Math.PI) / 180)
-  let min = Infinity, max = -Infinity, w = 0
-  for (const c of lista) {
-    const v = c.px.lon * k + c.px.lat
-    if (v < min) min = v; if (v > max) max = v
-    w = Math.max(w, Math.abs(c.px.lon - c0[0]) * k, Math.abs(c.px.lat - c0[1]))
-  }
-  const s = min + (max - min) * Math.min(1, progreso)
-  const largo = Math.max(0.004, w * 1.6)
-  // recta lon*k + lat = s  →  dirección perpendicular a (k, 1)
-  const t0 = (s - (c0[0] * k + c0[1])) / (k * k + 1)
-  const p = [c0[0] + t0 * k, c0[1] + t0]
-  const dir = [1 / Math.hypot(1, k), -k / Math.hypot(1, k)]
-  const linea = [[p[0] - dir[0] * largo, p[1] - dir[1] * largo, 3], [p[0] + dir[0] * largo, p[1] + dir[1] * largo, 3]]
-  return [
-    new PathLayer({ id: 'scan-halo', data: [{ path: linea }], getPath: (d: any) => d.path,
-      getColor: [190, 255, 170, 70], getWidth: 26, widthUnits: 'pixels', capRounded: true }),
-    new PathLayer({ id: 'scan', data: [{ path: linea }], getPath: (d: any) => d.path,
-      getColor: [245, 255, 235, 250], getWidth: 2.5, widthUnits: 'pixels', capRounded: true }),
-  ]
-}
-
 export const anillo = (p: Parcela | null): number[][] =>
   !p ? [] : p.geometry.type === 'Polygon' ? p.geometry.coordinates[0] : p.geometry.coordinates[0][0]
 
@@ -135,6 +108,7 @@ export default function MapView(props: Props) {
   const caja = useRef<HTMLDivElement>(null)
   const mapa = useRef<maplibregl.Map | null>(null)
   const capa = useRef<MapboxOverlay | null>(null)
+  const satelite = useRef<Satelite | null>(null)
   const clickRef = useRef(props.onClick)
   clickRef.current = props.onClick
   const zoomRef = useRef(props.onZoom)
@@ -157,6 +131,7 @@ export default function MapView(props: Props) {
       maxPitch: 75,
       interactive: interactivo,
       attributionControl: { compact: true },
+      pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth <= 860 ? 1.75 : 2),
     })
     const ov = new MapboxOverlay({
       interleaved: true,
@@ -194,7 +169,9 @@ export default function MapView(props: Props) {
     blindarBucle(m)
     ;(window as any).__mapa = m
     capa.current = explotacionActiva ? null : ov
-    return () => m.remove()
+    // en «Mi explotación» el satélite lo gestiona CapasExplotacion
+    if (!explotacionActiva) satelite.current = new Satelite(m)
+    return () => { satelite.current?.quitar(); satelite.current = null; m.remove() }
   }, [])
 
   // ------------------------------------------------------------- cámara
@@ -337,9 +314,11 @@ export default function MapView(props: Props) {
           updateTriggers: { getElevation: [progreso, alturaVar], getFillColor: [progreso, colorVar] },
         }),
       )
-      // Barra satelital que barre la parcela
-      layers.push(...capasBarrido('barrido', lista, a.parcela.centroide?.[1] ?? 40, progreso))
-    }
+      // Barra satelital que barre la parcela, con el mini satélite encima
+      const lat0 = a.parcela.centroide?.[1] ?? 40
+      layers.push(...capasBarrido('barrido', lista, lat0, progreso))
+      satelite.current?.mover(progreso > 0 && progreso < 1.02 ? lineaBarrido(lista, lat0, progreso) : null)
+    } else satelite.current?.mover(null)
     capa.current.setProps({ layers })
   }, [analisis, lista, borde, colorVar, alturaVar, progreso, vista3d, props.recintos,
     ])

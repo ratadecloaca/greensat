@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Simbolo } from './Logo'
 import { useSesion } from '../lib/sesion'
 import {
-  CULTIVOS_SUGERIDOS, buscarMunicipios, iniciales, sb, subirFoto, textoError, type Municipio, type Perfil,
+  CULTIVOS_SUGERIDOS, USUARIO_VALIDO, aEmail, altaSinCorreo, buscarMunicipios, esUsuario, iniciales, sb, subirFoto, textoError, type Municipio, type Perfil,
 } from '../lib/supabase'
 
 // ------------------------------------------------------------------ piezas reutilizables
@@ -83,21 +83,35 @@ export function Acceso() {
   useEffect(() => { setModo(acceso.modo); setError(''); setAviso('') }, [acceso.abierto, acceso.modo])
   if (!acceso.abierto) return null
 
+  // «email» puede ser un email o un nombre de usuario (p. ej. carlos.delvalle); la contraseña se usa
+  // tal cual, sin recortar (puede llevar espacios)
   const entrar = async () => {
-    const { error } = await sb.auth.signInWithPassword({ email, password: clave })
+    const { error } = await sb.auth.signInWithPassword({ email: aEmail(email), password: clave })
     if (error) throw error
+    await recargarPerfil()
     cerrarAcceso()
   }
   const registrar = async () => {
     if (!municipio) throw new Error('Elige tu municipio de la lista.')
+    if (esUsuario(email)) {
+      if (!USUARIO_VALIDO.test(email.trim().toLowerCase()))
+        throw new Error('El usuario debe tener de 3 a 40 letras sin tildes, números, puntos, guiones o guiones bajos (sin espacios).')
+      if (!(await altaSinCorreo()))
+        throw new Error('Este servidor pide confirmar las cuentas por correo, así que para registrarte con nombre de usuario hay que '
+          + 'desactivar «Confirm email» en Supabase (Authentication → Sign In / Providers → Email). Mientras tanto, usa un email.')
+    }
     const { data, error } = await sb.auth.signUp({
-      email, password: clave,
+      email: aEmail(email), password: clave,
       options: {
         emailRedirectTo: location.origin + location.pathname + '#agrofriends',
         data: { nombre: nombre.trim(), apellidos: apellidos.trim(), municipio: municipio.nombre, lon: municipio.lon, lat: municipio.lat, cultivos },
       },
     })
-    if (error) throw error
+    if (error) {
+      // ¿La cuenta ya existe? Si la contraseña es la suya, se entra directamente (repetir el alta no falla)
+      if (/already registered|already been registered/i.test(error.message)) { await entrar(); return }
+      throw error
+    }
     if (!data.session) {
       setAviso(`Te hemos enviado un correo a ${email}. Ábrelo para confirmar tu cuenta y después entra.`)
       return
@@ -111,6 +125,7 @@ export function Acceso() {
   }
   const recuperar = async () => {
     if (!email) throw new Error('Escribe tu email y vuelve a pulsar.')
+    if (esUsuario(email)) throw new Error('Las cuentas con nombre de usuario no tienen correo para recuperar la contraseña.')
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#agrofriends' })
     if (error) throw error
     setAviso('Si el email está registrado, te llegará un enlace para cambiar la contraseña.')
@@ -154,7 +169,9 @@ export function Acceso() {
                   <input type="file" accept="image/*" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} /></label>
               </>
             )}
-            <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
+            <label>Email o nombre de usuario
+              <input type="text" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username"
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="tu@email.com o carlos.delvalle" /></label>
             <label>Contraseña<input type="password" value={clave} onChange={(e) => setClave(e.target.value)} required minLength={6}
               autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'} /></label>
             {error && <p className="error" role="alert">{error}</p>}

@@ -3,18 +3,21 @@ import type { Analisis, Pixel, PixelPot, Variable, VarPot } from './types'
 export type Stop = [number, string]
 export type RGB = [number, number, number]
 
-// NDVI: de tierra (suelo desnudo) a verde bosque. Evita el rojo-verde clásico,
-// se lee bien sobre fondo claro y es más amable para personas daltónicas.
+// NDVI con los colores de la marca: arena (suelo desnudo) → oro → esmeralda clara → esmeralda → esmeralda
+// profunda. La luminosidad baja de forma continua de un extremo a otro, así que el orden se lee también
+// en gris y con daltonismo (evita el rojo-verde clásico), y las columnas claras resaltan sobre la ortofoto.
 export const RAMPA_NDVI: Stop[] = [
-  [0.1, '#8a5a3b'], [0.3, '#c79a54'], [0.45, '#d9cf6b'],
-  [0.6, '#98c25a'], [0.75, '#4f9a45'], [0.9, '#1d6634'],
+  [0.1, '#d9c698'], [0.3, '#e3b23c'], [0.5, '#8fb86a'],
+  [0.62, '#3fb59c'], [0.76, '#0f6b5c'], [0.9, '#0a4339'],
 ]
-// Diferencia con las vecinas: terracota (peor) · neutro · verde azulado (mejor)
-export const RAMPA_DIF: Stop[] = [[-0.2, '#b9552f'], [-0.07, '#e3a882'], [0, '#efe9dc'], [0.07, '#8cc7bd'], [0.2, '#1f7f78']]
+// Diferencia con las vecinas, con los colores de la marca: terracota (peor) → oro (igual) → esmeralda (mejor).
+// Sin blanco en el centro: sobre la ortofoto las columnas «normales» se veían lavadas y no se leía nada.
+export const RAMPA_DIF: Stop[] = [[-0.2, '#8f3a20'], [-0.1, '#c4673a'], [-0.04, '#dc9a45'], [0, '#e3bf4f'],
+  [0.04, '#9cc27a'], [0.1, '#3fb59c'], [0.2, '#0f6b5c']]
 // Humedad (NDMI): seco (ocre) a húmedo (azul)
 export const RAMPA_NDMI: Stop[] = [[-0.2, '#a8682f'], [0.05, '#e6d9b5'], [0.25, '#87b9cf'], [0.5, '#245f8f']]
 // % del máximo
-export const RAMPA_PCT: Stop[] = [[0, '#8a5a3b'], [40, '#c79a54'], [60, '#d9cf6b'], [80, '#98c25a'], [100, '#1d6634']]
+export const RAMPA_PCT: Stop[] = [[0, '#d9c698'], [40, '#e3b23c'], [65, '#8fb86a'], [80, '#3fb59c'], [92, '#0f6b5c'], [100, '#0a4339']]
 
 export const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB
 

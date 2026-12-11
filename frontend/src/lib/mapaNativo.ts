@@ -3,6 +3,7 @@ import type { ColorPot, ParcelaCat, Potencial } from './types'
 import type { InfoCultivo } from './capas'
 import { RAMPA_VERDE, RAMPA_ZONAS } from './capas'
 import { hex } from './colors'
+import { Satelite } from './satelite'
 
 // Parche para MapLibre 4.7: si la cámara se anima (encuadre, zoom) antes de que carguen las teselas del
 // relieve, _updateElevation lanza un error dentro del bucle de dibujo y el mapa se queda congelado para
@@ -114,22 +115,14 @@ export class CapasExplotacion {
       paint: { 'line-color': '#ffffff', 'line-width': 1, 'line-opacity': 0.8 } })
     m.addLayer({ id: 'sel-sombra', type: 'line', source: 'sel', paint: { 'line-color': '#10201c', 'line-width': 6, 'line-opacity': 0.45, 'line-blur': 2 } })
     m.addLayer({ id: 'sel-linea', type: 'line', source: 'sel', paint: { 'line-color': '#ffd866', 'line-width': 2.6 } })
-    m.addLayer({ id: 'scan-halo', type: 'line', source: 'scan', paint: { 'line-color': '#c6ffb4', 'line-width': 24, 'line-opacity': 0.3, 'line-blur': 10 } })
-    m.addLayer({ id: 'scan', type: 'line', source: 'scan', paint: { 'line-color': '#f5ffeb', 'line-width': 2.5 } })
+    // Línea de la pasada con el oro y la arena de la marca
+    m.addLayer({ id: 'scan-halo', type: 'line', source: 'scan', paint: { 'line-color': '#e3b23c', 'line-width': 24, 'line-opacity': 0.35, 'line-blur': 10 } })
+    m.addLayer({ id: 'scan', type: 'line', source: 'scan', paint: { 'line-color': '#f7f2e7', 'line-width': 2.5 } })
 
     // Ratón: como mucho una consulta por fotograma y ninguna mientras se arrastra o gira el mapa
     let pendiente: maplibregl.MapMouseEvent | null = null
     // Mini satélite: cruza las parcelas con la pasada y «escanea» con su haz de luz
-    const el = document.createElement('div')
-    el.className = 'satelite'
-    el.innerHTML = `<div class="satelite__nave"><svg viewBox="0 0 120 60" width="74" height="37" aria-hidden="true">
-      <g class="satelite__panel"><rect x="2" y="20" width="38" height="20" rx="2"/><path d="M15 20v20M28 20v20M2 30h38"/></g>
-      <g class="satelite__panel"><rect x="80" y="20" width="38" height="20" rx="2"/><path d="M93 20v20M106 20v20M80 30h38"/></g>
-      <path d="M40 30h10M70 30h10" class="satelite__brazo"/>
-      <rect x="49" y="17" width="22" height="26" rx="4" class="satelite__cuerpo"/>
-      <circle cx="60" cy="47" r="4" class="satelite__lente"/></svg></div><div class="satelite__haz"></div>`
-    this.satelite = new maplibregl.Marker({ element: el, anchor: 'bottom', pitchAlignment: 'viewport', rotationAlignment: 'viewport' })
-    this.elSat = el
+    this.sat = new Satelite(m)
     m.on('mousemove', (e) => {
       if (pendiente) { pendiente = e; return }
       pendiente = e
@@ -272,9 +265,7 @@ export class CapasExplotacion {
   }
 
   private barrido: { c: number[]; k: number; min: number; max: number; w: number } | null = null
-  private satelite!: maplibregl.Marker
-  private elSat!: HTMLDivElement
-  private satVisible = false
+  private sat: Satelite
   private ultimoPintado = -1
   private ultimaClave = ''
 
@@ -307,7 +298,7 @@ export class CapasExplotacion {
     }
     const scan = this.m.getSource('scan') as maplibregl.GeoJSONSource
     const b = this.barrido
-    if (!b || !(progreso > 0 && progreso < 1.05)) { scan.setData(vacio); this.moverSatelite(null, 0, 0); return }
+    if (!b || !(progreso > 0 && progreso < 1.05)) { scan.setData(vacio); this.sat.mover(null); return }
     const s = b.min + (b.max - b.min) * Math.min(1, progreso)
     const t0 = (s - (b.c[0] * b.k + b.c[1])) / (b.k * b.k + 1)
     const p = [b.c[0] + t0 * b.k, b.c[1] + t0]
@@ -316,22 +307,6 @@ export class CapasExplotacion {
     scan.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [a, z] } } as any)
     // el haz cubre el ancho de las parcelas (no toda la línea)
     const L2 = b.w * 1.05
-    this.moverSatelite(p, L2 * dir[0], L2 * dir[1])
-  }
-
-  /** Coloca el satélite sobre el centro de la línea de barrido, con el haz tan ancho como las parcelas. */
-  private moverSatelite(p: number[] | null, ddx: number, ddy: number) {
-    if (!p) {
-      if (this.satVisible) { this.elSat.classList.add('satelite--fuera'); setTimeout(() => { if (!this.satVisible) this.satelite.remove() }, 700) }
-      this.satVisible = false
-      return
-    }
-    const ini = this.m.project([p[0] - ddx, p[1] - ddy]), fin = this.m.project([p[0] + ddx, p[1] + ddy])
-    const ancho = Math.min(560, Math.max(80, Math.hypot(fin.x - ini.x, fin.y - ini.y)))
-    const ang = (Math.atan2(fin.y - ini.y, fin.x - ini.x) * 180) / Math.PI
-    this.elSat.style.setProperty('--ancho', `${ancho}px`)
-    this.elSat.style.setProperty('--giro', `${((ang + 90) % 180) - 90}deg`)
-    this.satelite.setLngLat([p[0], p[1]])
-    if (!this.satVisible) { this.elSat.classList.remove('satelite--fuera'); this.satelite.addTo(this.m); this.satVisible = true }
+    this.sat.mover([[p[0] - L2 * dir[0], p[1] - L2 * dir[1]], [p[0] + L2 * dir[0], p[1] + L2 * dir[1]]])
   }
 }
